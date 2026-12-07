@@ -1,26 +1,138 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
 
+/* Token MORA Air. Sumber nilai: docs/DESIGN.md bagian 2.
+   Komponen hanya memakai kelas turunan token ini, jangan hex langsung. */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-geist-sans);
+
+  --color-ink: var(--ink);
+  --color-tint: var(--tint);
+  --color-primary-strong: var(--primary-strong);
+  --color-accent-mint: var(--accent-mint);
+  --color-accent-warm: var(--accent-warm);
+
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-neutral: var(--neutral);
+  --color-neutral-foreground: var(--neutral-foreground);
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+
+  /* Radius sesuai DESIGN.md bagian 4: input rounded-xl = 12px, kartu rounded-3xl = 24px */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.5rem;
+  --radius-4xl: 2rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  --primary: #258a84;
+  --primary-foreground: #ffffff;
+  --primary-strong: #1c6b66;
+  --ink: #0f3a37;
+  --muted-foreground: #4b6b68;
+  --background: #f2f8f7;
+  --tint: #e3f1ef;
+  --card: #ffffff;
+  --border: rgb(37 138 132 / 0.1);
+  --accent-mint: #9fd8d1;
+  --accent-warm: #f4a261;
+
+  /* Warna status semantik */
+  --success: #e7f6ec;
+  --success-foreground: #1e7a3d;
+  --warning: #fdf3e1;
+  --warning-foreground: #9a5b00;
+  --danger: #fdecec;
+  --danger-foreground: #b42318;
+  --neutral: #eef2f2;
+  --neutral-foreground: #4b6b68;
+
+  /* Pemetaan ke token bawaan shadcn */
+  --foreground: var(--ink);
+  --card-foreground: var(--ink);
+  --popover: var(--card);
+  --popover-foreground: var(--ink);
+  --secondary: var(--tint);
+  --secondary-foreground: var(--primary-strong);
+  --muted: var(--tint);
+  --accent: var(--tint);
+  --accent-foreground: var(--primary-strong);
+  --destructive: var(--danger-foreground);
+  --input: rgb(37 138 132 / 0.24);
+  --ring: var(--primary);
+  --radius: 0.625rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Kilat bingkai scanner (DESIGN.md 5. Scanner SN) */
+@keyframes scan-flash {
+  from {
+    box-shadow: inset 0 0 0 6px currentColor;
+  }
+  to {
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Kartu melayang di halaman login (dekorasi) */
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
 }
