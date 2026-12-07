@@ -3,13 +3,14 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Database, LayoutDashboard, PackagePlus, Router, Users } from "lucide-react"
+import { Database, LayoutDashboard, PackagePlus, Router, Truck, Users } from "lucide-react"
 import { cn } from "cn"
 
 export const ADMIN_NAV = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/modem", label: "Modem", icon: Router },
   { href: "/admin/po", label: "Stok Masuk", icon: PackagePlus },
+  { href: "/admin/distribusi", label: "Distribusi", icon: Truck },
   { href: "/admin/sales", label: "Sales", icon: Users },
   { href: "/admin/master", label: "Master", icon: Database },
 ] as const

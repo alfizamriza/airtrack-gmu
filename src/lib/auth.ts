@@ -49,3 +49,13 @@ export async function assertAdmin(): Promise<Profile> {
   }
   return profile
 }
+
+// Untuk server action sales: lempar error, bukan redirect.
+export async function assertSales(): Promise<Profile> {
+  const profile = await getCurrentProfile()
+  if (!profile || !profile.is_active || profile.role !== "sales") {
+    throw new AuthError("Akses ditolak. Masuk lagi dengan akun sales.")
+  }
+  if (profile.must_change_password) throw new AuthError("Ganti password dulu sebelum melanjutkan.")
+  return profile
+}

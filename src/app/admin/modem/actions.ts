@@ -1,0 +1,70 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { assertAdmin } from "@/lib/auth"
+import { createClient } from "@/lib/supabase/server"
+import { fromUnknownError, fromZodError, type ActionResult } from "@/lib/action-result"
+import { DEVICE_STATUS_LABEL, isDeviceStatus } from "@/lib/device-status"
+import { cancelSaleSchema, damagedSchema, type CancelSaleInput, type DamagedInput } from "@/lib/validations/device"
+
+function readableStatus(raw: string): string {
+  return raw.replace(/berstatus (\w+)/, (m, s: string) => (isDeviceStatus(s) ? `berstatus ${DEVICE_STATUS_LABEL[s]}` : m))
+}
+
+function revalidateDevice(sn: string) {
+  revalidatePath(`/admin/modem/${encodeURIComponent(sn)}`)
+  revalidatePath("/admin/modem")
+  revalidatePath("/admin/distribusi")
+  revalidatePath("/admin/dashboard")
+}
+
+// F-15: tandai rusak dengan alasan + foto (RPC mark_damaged).
+// Foto sudah diunggah dari browser; path dicek milik admin ini.
+export async function markDamaged(input: DamagedInput): Promise<ActionResult> {
+  try {
+    const me = await assertAdmin()
+    const parsed = damagedSchema.safeParse(input)
+    if (!parsed.success) return fromZodError(parsed.error)
+    const { sn, reason, photo_path } = parsed.data
+    if (!photo_path.startsWith(`${me.id}/`)) return { ok: false, message: "Foto tidak valid. Ambil ulang foto." }
+
+    const supabase = await createClient()
+    const { error } = await supabase.rpc("mark_damaged", { p_sn: sn, p_reason: reason, p_photo_path: photo_path })
+    if (error) {
+      const raw = readableStatus(error.message)
+      if (/Hanya admin/.test(raw)) return { ok: false, message: "Akses ditolak. Hanya admin yang bisa menandai rusak." }
+      if (/tidak bisa ditandai rusak/.test(raw)) return { ok: false, message: `${raw}. Muat ulang halaman.` }
+      if (/wajib|tidak valid|tidak ditemukan/.test(raw)) return { ok: false, message: `${raw}.` }
+      return { ok: false, message: "Modem gagal ditandai rusak. Coba lagi; foto tidak perlu diambil ulang." }
+    }
+
+    revalidateDevice(sn)
+    return { ok: true, message: `SN ${sn} ditandai rusak.` }
+  } catch (e) {
+    return fromUnknownError(e)
+  }
+}
+
+// Batal jual: modem kembali Dibawa sales penjual (RPC cancel_sale)
+export async function cancelSale(input: CancelSaleInput & { sn: string }): Promise<ActionResult> {
+  try {
+    await assertAdmin()
+    const parsed = cancelSaleSchema.safeParse(input)
+    if (!parsed.success) return fromZodError(parsed.error)
+    const { id, reason } = parsed.data
+
+    const supabase = await createClient()
+    const { error } = await supabase.rpc("cancel_sale", { p_field_sale_id: id, p_reason: reason })
+    if (error) {
+      const raw = readableStatus(error.message)
+      if (/Hanya admin/.test(raw)) return { ok: false, message: "Akses ditolak. Hanya admin yang bisa membatalkan penjualan." }
+      if (/sudah dibatalkan|tidak bisa dibatalkan/.test(raw)) return { ok: false, message: `${raw}. Muat ulang halaman.` }
+      return { ok: false, message: "Penjualan gagal dibatalkan. Coba lagi." }
+    }
+
+    revalidateDevice(String(input.sn))
+    return { ok: true, message: "Penjualan dibatalkan. Modem kembali dipegang sales penjual." }
+  } catch (e) {
+    return fromUnknownError(e)
+  }
+}

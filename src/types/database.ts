@@ -86,6 +86,7 @@ export type Database = {
           lat: number | null
           lng: number | null
           note: string | null
+          photo_path: string | null
           to_status: Database["public"]["Enums"]["device_status"] | null
           to_user_id: string | null
           type: Database["public"]["Enums"]["movement_type"]
@@ -101,6 +102,7 @@ export type Database = {
           lat?: number | null
           lng?: number | null
           note?: string | null
+          photo_path?: string | null
           to_status?: Database["public"]["Enums"]["device_status"] | null
           to_user_id?: string | null
           type: Database["public"]["Enums"]["movement_type"]
@@ -115,6 +117,7 @@ export type Database = {
           lat?: number | null
           lng?: number | null
           note?: string | null
+          photo_path?: string | null
           to_status?: Database["public"]["Enums"]["device_status"] | null
           to_user_id?: string | null
           type?: Database["public"]["Enums"]["movement_type"]
@@ -1294,6 +1297,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      cancel_request: { Args: { p_request_id: number }; Returns: undefined }
       cancel_sale: {
         Args: { p_field_sale_id: number; p_reason: string }
         Returns: undefined
@@ -1331,7 +1335,10 @@ export type Database = {
         }
         Returns: undefined
       }
-      mark_damaged: { Args: { p_reason: string; p_sn: string }; Returns: undefined }
+      mark_damaged: {
+        Args: { p_photo_path: string; p_reason: string; p_sn: string }
+        Returns: undefined
+      }
       mark_password_changed: { Args: Record<PropertyKey, never>; Returns: undefined }
       receive_device: {
         Args: { p_batch_id: number; p_imei: string; p_material_id: number; p_sn: string }

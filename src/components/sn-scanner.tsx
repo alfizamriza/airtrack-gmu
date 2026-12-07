@@ -51,6 +51,9 @@ export function SnScanner({
   const [value, setValue] = React.useState("")
   const [cameraOn, setCameraOn] = React.useState(false)
   const [cameraState, setCameraState] = React.useState<"idle" | "starting" | "running">("idle")
+  // Kamera hanya hidup saat scanner aktif: scanner di tab tersembunyi / form terkunci
+  // memberi disabled, supaya barcode tidak masuk ke panel yang salah.
+  const cameraLive = cameraOn && !disabled
   const [cameraError, setCameraError] = React.useState<string>()
 
   // Callback terbaru tanpa me-restart kamera
@@ -71,7 +74,7 @@ export function SnScanner({
   }, [busy, autoFocus, disabled])
 
   React.useEffect(() => {
-    if (!cameraOn) return
+    if (!cameraLive) return
     let scanner: Html5QrcodeInstance | null = null
     let cancelled = false
     let last = { text: "", at: 0 }
@@ -159,7 +162,7 @@ export function SnScanner({
         }
       }
     }
-  }, [cameraOn, regionId])
+  }, [cameraLive, regionId])
 
   function submitManual() {
     const code = value.trim()
@@ -188,7 +191,7 @@ export function SnScanner({
         />
       ) : null}
 
-      {cameraOn ? (
+      {cameraLive ? (
         <div className="relative overflow-hidden rounded-3xl bg-ink">
           <div id={regionId} className="aspect-[4/3] w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover" />
           {/* Bingkai bidik teal */}
@@ -256,7 +259,7 @@ export function SnScanner({
 
       <Button
         type="button"
-        variant={cameraOn ? "outline" : "secondary"}
+        variant={cameraLive ? "outline" : "secondary"}
         disabled={disabled}
         onClick={() => {
           unlockAudio()
@@ -264,8 +267,8 @@ export function SnScanner({
         }}
         className="h-12 w-full md:h-11"
       >
-        {cameraOn ? <CameraOff /> : <Camera />}
-        {cameraOn ? "Matikan kamera" : "Scan pakai kamera"}
+        {cameraLive ? <CameraOff /> : <Camera />}
+        {cameraLive ? "Matikan kamera" : "Scan pakai kamera"}
       </Button>
       {cameraError ? (
         <p role="alert" className="rounded-xl bg-warning px-3.5 py-2.5 text-sm text-warning-foreground">
