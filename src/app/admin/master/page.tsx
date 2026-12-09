@@ -25,8 +25,11 @@ async function MasterContent() {
     supabase.from("app_settings").select("key, value, description").order("key"),
   ])
 
-  const failed = [areas, cityMaps, asms, materials, plans, settings].some((r) => r.error)
-  if (failed) {
+  const results = { areas, cityMaps, asms, materials, plans, settings }
+  const failed = Object.entries(results).filter(([, r]) => r.error)
+  if (failed.length > 0) {
+    // Tampil di log Vercel/dev: tabel mana yang gagal dan kenapa (mis. migrasi belum dijalankan)
+    for (const [name, r] of failed) console.error(`[master] ${name} gagal dimuat:`, r.error?.code, r.error?.message)
     return (
       <p role="alert" className="rounded-3xl bg-danger p-5 text-danger-foreground">
         Master data gagal dimuat. Muat ulang halaman.

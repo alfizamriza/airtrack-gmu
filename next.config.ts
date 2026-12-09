@@ -4,6 +4,12 @@ import { PHASE_DEVELOPMENT_SERVER } from "next/constants"
 const baseConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Halaman yang sudah dibuka disimpan di cache browser 5 menit: pindah menu lalu kembali
+    // tidak memuat ulang data. Simpan/ubah lewat server action (revalidatePath) tetap
+    // membuang cache ini, dan muat ulang halaman (F5) selalu mengambil data terbaru.
+    staleTimes: { dynamic: 300 },
+  },
   turbopack: {
     rules: {
       "*.css": {
@@ -25,6 +31,7 @@ export default function config(phase: string): NextConfig {
     ...baseConfig,
     allowedDevOrigins: DEV_TUNNEL_HOSTS,
     experimental: {
+      ...baseConfig.experimental,
       serverActions: {
         allowedOrigins: DEV_TUNNEL_HOSTS,
       },
