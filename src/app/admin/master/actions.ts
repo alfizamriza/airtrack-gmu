@@ -8,6 +8,7 @@ import { fromUnknownError, fromZodError, type ActionResult } from "@/lib/action-
 import {
   areaSchema,
   asmSchema,
+  cityMapSchema,
   materialSchema,
   planActiveSchema,
   planSchema,
@@ -15,6 +16,7 @@ import {
   WAREHOUSE_AREA_KEY,
   type AreaInput,
   type AsmInput,
+  type CityMapInput,
   type MaterialInput,
   type PlanInput,
   type SettingInput,
@@ -38,14 +40,41 @@ export async function saveArea(input: AreaInput): Promise<ActionResult> {
     await assertAdmin()
     const parsed = areaSchema.safeParse(input)
     if (!parsed.success) return fromZodError(parsed.error)
-    const { id, name } = parsed.data
+    const { id, name, center_lat, center_lng } = parsed.data
+    const row = {
+      name,
+      center_lat: center_lat === "" ? null : Number(center_lat),
+      center_lng: center_lng === "" ? null : Number(center_lng),
+    }
     const supabase = await createClient()
     const { error } = id
-      ? await supabase.from("areas").update({ name }).eq("id", id)
-      : await supabase.from("areas").insert({ name })
+      ? await supabase.from("areas").update(row).eq("id", id)
+      : await supabase.from("areas").insert(row)
     if (error) return dbError(error, "name", `Area "${name}" sudah ada.`)
     revalidatePath(PATH)
     return { ok: true, message: id ? "Area disimpan." : `Area ${name} ditambahkan.` }
+  } catch (e) {
+    return fromUnknownError(e)
+  }
+}
+
+// Pemetaan City laporan -> area (dipakai saat membuat pelanggan lama)
+export async function saveCityMap(input: CityMapInput): Promise<ActionResult> {
+  try {
+    await assertAdmin()
+    const parsed = cityMapSchema.safeParse(input)
+    if (!parsed.success) return fromZodError(parsed.error)
+    const { id, city_name, area_id } = parsed.data
+    const supabase = await createClient()
+    const { error } = id
+      ? await supabase.from("city_area_map").update({ city_name, area_id }).eq("id", id)
+      : await supabase.from("city_area_map").insert({ city_name, area_id })
+    if (error) {
+      if (error.code === "23503") return { ok: false, fieldErrors: { area_id: ["Area tidak ditemukan."] } }
+      return dbError(error, "city_name", `City "${city_name}" sudah dipetakan.`)
+    }
+    revalidatePath(PATH)
+    return { ok: true, message: id ? "Pemetaan disimpan." : `${city_name} dipetakan.` }
   } catch (e) {
     return fromUnknownError(e)
   }

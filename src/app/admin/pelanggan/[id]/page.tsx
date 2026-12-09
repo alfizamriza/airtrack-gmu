@@ -2,11 +2,12 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { Suspense } from "react"
-import { ChevronLeft, Router } from "lucide-react"
+import { ChevronLeft, ClipboardPen, Router } from "lucide-react"
 import { requireProfile } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 import { formatRupiah } from "@/lib/format"
 import { MAP_STATUS_LABEL, MAP_STATUS_VARIANT, isMapStatus } from "@/lib/customer"
+import { INCOMPLETE_LABEL, NO_SALES_LABEL, isIncomplete } from "@/lib/sale"
 import { periodLabel } from "@/lib/performance"
 import { PHOTO_BUCKET } from "@/lib/photo"
 import { Badge } from "@/components/ui/badge"
@@ -81,10 +82,12 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
   ])
 
   const bills = billsRes.data ?? []
-  const photoPaths = [sale.photo_house_path, sale.photo_device_path]
+  const photoPaths = [sale.photo_house_path, sale.photo_device_path].filter((p): p is string => !!p)
   const photoUrls = new Map<string, string>()
-  const { data: signed } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(photoPaths, 600)
-  for (const s of signed ?? []) if (s.path && s.signedUrl) photoUrls.set(s.path, s.signedUrl)
+  if (photoPaths.length > 0) {
+    const { data: signed } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(photoPaths, 600)
+    for (const s of signed ?? []) if (s.path && s.signedUrl) photoUrls.set(s.path, s.signedUrl)
+  }
 
   const followups: FollowupItem[] = (followRes.data ?? []).map(({ assignee, ...f }) => ({
     ...f,
@@ -119,6 +122,8 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
             {mapStatus ? <Badge variant={MAP_STATUS_VARIANT[mapStatus]}>{MAP_STATUS_LABEL[mapStatus]}</Badge> : null}
             {sale.device ? <DeviceStatusBadge status={sale.device.status} /> : null}
             {!active ? <Badge variant="neutral">Penjualan dibatalkan</Badge> : null}
+            {isIncomplete(sale) ? <Badge variant="warning">{INCOMPLETE_LABEL}</Badge> : null}
+            {active && !sale.sales_id ? <Badge variant="neutral">{NO_SALES_LABEL}</Badge> : null}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -131,13 +136,22 @@ async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
               <Router /> Modem {sn}
             </Button>
           ) : null}
+          {active && sale.is_legacy ? (
+            <Button
+              variant={isIncomplete(sale) ? "default" : "outline"}
+              render={<Link href={`/admin/pelanggan/${id}/lengkapi`} />}
+              nativeButton={false}
+            >
+              <ClipboardPen /> Lengkapi data
+            </Button>
+          ) : null}
           {active ? <CreateTicketDialog id={id} customerName={sale.customer_name} /> : null}
           {canCreatePickup ? <CreatePickupDialog id={id} customerName={sale.customer_name} sn={sn} /> : null}
           {active ? (
             <ReassignDialog
               id={id}
               customerName={sale.customer_name}
-              currentSales={sale.sales?.full_name ?? "-"}
+              currentSales={sale.sales?.full_name ?? null}
               sales={(salesRes.data ?? [])
                 .filter((s) => s.id !== sale.sales_id)
                 .map((s) => ({

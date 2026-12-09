@@ -14,7 +14,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SelectField } from "@/components/form/select-field"
-import { CustomerMap, type MapPoint } from "@/components/customer/customer-map"
+import { CustomerMap } from "@/components/customer/customer-map"
+import { splitByGps } from "@/lib/map-data"
 
 export const metadata: Metadata = { title: "Peta" }
 
@@ -63,7 +64,7 @@ async function MapLoader({ searchParams }: { searchParams: Promise<SearchParams>
   const [{ data, error, truncated }, salesRes, areasRes] = await Promise.all([
     fetchAll(page, LIMIT),
     supabase.from("profiles").select("id, full_name, sales_agent_code").eq("role", "sales").order("full_name"),
-    supabase.from("areas").select("id, name").order("sort_order").order("name"),
+    supabase.from("areas").select("id, name, center_lat, center_lng").order("sort_order").order("name"),
   ])
   if (error) {
     return (
@@ -77,17 +78,29 @@ async function MapLoader({ searchParams }: { searchParams: Promise<SearchParams>
   const areas = areasRes.data ?? []
   const salesById = new Map(salesList.map((s) => [s.id, s.full_name]))
   const areaById = new Map(areas.map((a) => [a.id, a.name]))
-  const points: MapPoint[] = data.map((r) => ({
-    id: r.field_sale_id,
-    name: r.customer_name,
-    lat: r.lat,
-    lng: r.lng,
-    status: isMapStatus(r.map_status) ? r.map_status : "menunggu",
-    sn: r.serial_number,
-    area: r.area_id != null ? (areaById.get(r.area_id) ?? null) : null,
-    sales: salesById.get(r.sales_id) ?? null,
-    openTickets: r.open_tickets ?? 0,
-  }))
+  // Dengan GPS = titik; tanpa GPS = satu lingkaran jumlah per area (tanpa titik palsu)
+  const { points, noGps } = splitByGps(
+    data,
+    areas,
+    (r, lat, lng) => ({
+      id: r.field_sale_id,
+      name: r.customer_name,
+      lat,
+      lng,
+      status: isMapStatus(r.map_status) ? r.map_status : "menunggu",
+      sn: r.serial_number,
+      area: r.area_id != null ? (areaById.get(r.area_id) ?? null) : null,
+      sales: r.sales_id ? (salesById.get(r.sales_id) ?? null) : null,
+      openTickets: r.open_tickets ?? 0,
+    }),
+    (r) => ({
+      id: r.field_sale_id,
+      name: r.customer_name,
+      sn: r.serial_number,
+      status: isMapStatus(r.map_status) ? r.map_status : "menunggu",
+    })
+  )
+  const noGpsTotal = noGps.reduce((n, g) => n + g.customers.length, 0)
 
   const active = Object.values(values).some(Boolean)
   const field = (id: string, label: string, child: React.ReactNode) => (
@@ -174,14 +187,14 @@ async function MapLoader({ searchParams }: { searchParams: Promise<SearchParams>
       </Form>
 
       <p className="text-sm text-muted-foreground" aria-live="polite">
-        {points.length === 0
+        {points.length + noGpsTotal === 0
           ? active
             ? "Tidak ada pelanggan yang cocok dengan filter."
             : "Belum ada pelanggan aktif."
-          : `${formatNumber(points.length)} titik pelanggan${truncated ? ` (dibatasi ${formatNumber(LIMIT)}; persempit filter)` : ""}`}
+          : `${formatNumber(points.length)} titik pelanggan${noGpsTotal > 0 ? ` · ${formatNumber(noGpsTotal)} belum ada GPS` : ""}${truncated ? ` (dibatasi ${formatNumber(LIMIT)}; persempit filter)` : ""}`}
       </p>
 
-      <CustomerMap points={points} hrefBase="/admin/pelanggan" showSales />
+      <CustomerMap points={points} noGps={noGps} hrefBase="/admin/pelanggan" showSales />
     </>
   )
 }
@@ -191,7 +204,7 @@ export default function AdminPetaPage({ searchParams }: PageProps<"/admin/peta">
     <>
       <PageHeader
         title="Peta pelanggan"
-        description="Titik pemasangan pelanggan aktif. Hijau aktif, merah suspended (layanan berhenti), kuning menunggu cocok dengan laporan."
+        description="Titik pemasangan pelanggan aktif. Hijau aktif, merah suspended (layanan berhenti), kuning menunggu cocok dengan laporan. Lingkaran putus-putus = jumlah pelanggan yang belum ada GPS di area itu."
       />
       <Suspense
         fallback={

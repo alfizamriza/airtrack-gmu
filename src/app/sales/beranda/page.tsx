@@ -2,7 +2,15 @@ import type { Metadata } from "next"
 import Image from "next/image"
 import Link from "next/link"
 import { Suspense } from "react"
-import { ArrowRightLeft, ArrowUpRight, ChevronRight, CircleDollarSign, ClipboardList, PackageMinus } from "lucide-react"
+import {
+  ArrowRightLeft,
+  ArrowUpRight,
+  ChevronRight,
+  CircleDollarSign,
+  ClipboardList,
+  Handshake,
+  PackageMinus,
+} from "lucide-react"
 import { requireProfile } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 import { formatNumber, todayWib } from "@/lib/format"
@@ -53,6 +61,22 @@ async function SoldThisMonth() {
     .eq("sales_id", profile.id)
     .eq("sale_status", "aktif")
     .gte("sold_at", monthStart)
+
+  if (error) return <span className="text-base text-danger-foreground">Gagal memuat.</span>
+  return <span className="text-4xl font-semibold tracking-tight text-ink tabular-nums">{formatNumber(count ?? 0)}</span>
+}
+
+// AGEN di laporan performa: agen baru yang diverifikasi admin bulan ini (WIB)
+async function AgentsThisMonth() {
+  const profile = await requireProfile("sales")
+  const supabase = await createClient()
+  const monthStart = `${todayWib().slice(0, 7)}-01T00:00:00+07:00`
+  const { count, error } = await supabase
+    .from("agent_recruits")
+    .select("id", { count: "exact", head: true })
+    .eq("sales_id", profile.id)
+    .eq("status", "terverifikasi")
+    .gte("verified_at", monthStart)
 
   if (error) return <span className="text-base text-danger-foreground">Gagal memuat.</span>
   return <span className="text-4xl font-semibold tracking-tight text-ink tabular-nums">{formatNumber(count ?? 0)}</span>
@@ -256,6 +280,24 @@ export default function SalesBerandaPage() {
           </div>
           <span className="flex size-11 shrink-0 items-center justify-center self-start rounded-full bg-tint text-primary-strong">
             <CircleDollarSign className="size-5" />
+          </span>
+        </Link>
+
+        <Link
+          href="/sales/agen"
+          className="flex items-center gap-4 rounded-3xl border border-border bg-card p-5 outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+        >
+          <div className="flex flex-1 flex-col gap-2">
+            <span className="text-[13px] font-medium text-muted-foreground">Agen baru bulan ini</span>
+            <Suspense fallback={<Skeleton className="h-10 w-16 rounded-xl" />}>
+              <AgentsThisMonth />
+            </Suspense>
+            <span className="flex items-center gap-1 text-sm font-medium text-primary-strong">
+              Rekrut agen <ArrowUpRight className="size-4" />
+            </span>
+          </div>
+          <span className="flex size-11 shrink-0 items-center justify-center self-start rounded-full bg-tint text-primary-strong">
+            <Handshake className="size-5" />
           </span>
         </Link>
 

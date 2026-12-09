@@ -9,6 +9,73 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      agent_recruits: {
+        Row: {
+          agent_name: string
+          agent_phone: string
+          area_id: number | null
+          created_at: string
+          id: number
+          note: string | null
+          recruited_at: string
+          sales_id: string
+          status: Database["public"]["Enums"]["agent_recruit_status"]
+          updated_at: string
+          verified_at: string | null
+          verified_by: string | null
+        }
+        Insert: {
+          agent_name: string
+          agent_phone: string
+          area_id?: number | null
+          created_at?: string
+          id?: never
+          note?: string | null
+          recruited_at?: string
+          sales_id: string
+          status?: Database["public"]["Enums"]["agent_recruit_status"]
+          updated_at?: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Update: {
+          agent_name?: string
+          agent_phone?: string
+          area_id?: number | null
+          created_at?: string
+          id?: never
+          note?: string | null
+          recruited_at?: string
+          sales_id?: string
+          status?: Database["public"]["Enums"]["agent_recruit_status"]
+          updated_at?: string
+          verified_at?: string | null
+          verified_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_recruits_area_id_fkey"
+            columns: ["area_id"]
+            isOneToOne: false
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_recruits_sales_id_fkey"
+            columns: ["sales_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_recruits_verified_by_fkey"
+            columns: ["verified_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       app_settings: {
         Row: {
           description: string | null
@@ -30,6 +97,8 @@ export type Database = {
       }
       areas: {
         Row: {
+          center_lat: number | null
+          center_lng: number | null
           created_at: string
           id: number
           name: string
@@ -37,12 +106,16 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          center_lat?: number | null
+          center_lng?: number | null
           created_at?: string
           id?: never
           name: string
           sort_order?: number
         }
         Update: {
+          center_lat?: number | null
+          center_lng?: number | null
           created_at?: string
           id?: never
           name?: string
@@ -77,6 +150,39 @@ export type Database = {
           id?: never
         }
         Relationships: []
+      }
+      city_area_map: {
+        Row: {
+          area_id: number
+          city_name: string
+          created_at: string
+          id: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          area_id: number
+          city_name: string
+          created_at?: string
+          id?: never
+          updated_at?: string
+        }
+        Update: {
+          area_id?: number
+          city_name?: string
+          created_at?: string
+          id?: never
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "city_area_map_area_id_fkey"
+            columns: ["area_id"]
+            isOneToOne: false
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       device_movements: {
         Row: {
@@ -441,86 +547,89 @@ export type Database = {
       }
       field_sales: {
         Row: {
-          address: string
+          address: string | null
           agent_name: string | null
           area_id: number | null
           cancel_reason: string | null
           customer_name: string
-          customer_phone: string
+          customer_phone: string | null
           device_id: number
           fab_no: string | null
           gps_accuracy_m: number | null
           id: number
-          installed_by: string
-          lat: number
-          lng: number
+          installed_by: string | null
+          is_legacy: boolean
+          lat: number | null
+          lng: number | null
           location_manual: boolean
           match_status: Database["public"]["Enums"]["match_status"]
           nik_last4: string | null
           ownership_type: Database["public"]["Enums"]["ownership_type"]
-          photo_device_path: string
-          photo_house_path: string
+          photo_device_path: string | null
+          photo_house_path: string | null
           plan_id: number | null
           sale_channel: Database["public"]["Enums"]["sale_channel"]
           sale_status: Database["public"]["Enums"]["sale_status"]
-          sales_id: string
+          sales_id: string | null
           sold_at: string
           updated_at: string
           village: string | null
         }
         ComputedFields: never
         Insert: {
-          address: string
+          address?: string | null
           agent_name?: string | null
           area_id?: number | null
           cancel_reason?: string | null
           customer_name: string
-          customer_phone: string
+          customer_phone?: string | null
           device_id: number
           fab_no?: string | null
           gps_accuracy_m?: number | null
           id?: never
-          installed_by: string
-          lat: number
-          lng: number
+          installed_by?: string | null
+          is_legacy?: boolean
+          lat?: number | null
+          lng?: number | null
           location_manual?: boolean
           match_status?: Database["public"]["Enums"]["match_status"]
           nik_last4?: string | null
           ownership_type?: Database["public"]["Enums"]["ownership_type"]
-          photo_device_path: string
-          photo_house_path: string
+          photo_device_path?: string | null
+          photo_house_path?: string | null
           plan_id?: number | null
           sale_channel?: Database["public"]["Enums"]["sale_channel"]
           sale_status?: Database["public"]["Enums"]["sale_status"]
-          sales_id: string
+          sales_id?: string | null
           sold_at?: string
           updated_at?: string
           village?: string | null
         }
         Update: {
-          address?: string
+          address?: string | null
           agent_name?: string | null
           area_id?: number | null
           cancel_reason?: string | null
           customer_name?: string
-          customer_phone?: string
+          customer_phone?: string | null
           device_id?: number
           fab_no?: string | null
           gps_accuracy_m?: number | null
           id?: never
-          installed_by?: string
-          lat?: number
-          lng?: number
+          installed_by?: string | null
+          is_legacy?: boolean
+          lat?: number | null
+          lng?: number | null
           location_manual?: boolean
           match_status?: Database["public"]["Enums"]["match_status"]
           nik_last4?: string | null
           ownership_type?: Database["public"]["Enums"]["ownership_type"]
-          photo_device_path?: string
-          photo_house_path?: string
+          photo_device_path?: string | null
+          photo_house_path?: string | null
           plan_id?: number | null
           sale_channel?: Database["public"]["Enums"]["sale_channel"]
           sale_status?: Database["public"]["Enums"]["sale_status"]
-          sales_id?: string
+          sales_id?: string | null
           sold_at?: string
           updated_at?: string
           village?: string | null
@@ -1437,15 +1546,17 @@ export type Database = {
           device_status: Database["public"]["Enums"]["device_status"]
           fab_no: string | null
           field_sale_id: number
+          incomplete: boolean | null
           invoice_status: string | null
-          lat: number
-          lng: number
+          is_legacy: boolean | null
+          lat: number | null
+          lng: number | null
           map_status: string | null
           match_status: Database["public"]["Enums"]["match_status"]
           open_tickets: number | null
           ownership_type: Database["public"]["Enums"]["ownership_type"]
           sale_channel: Database["public"]["Enums"]["sale_channel"]
-          sales_id: string
+          sales_id: string | null
           serial_number: string
           service_status: string | null
           sold_at: string
@@ -1686,7 +1797,7 @@ export type Database = {
         Args: { p_note?: string; p_sn: string }
         Returns: undefined
       }
-      reconcile_import: { Args: { p_import_batch_id: number }; Returns: number }
+      reconcile_import: { Args: { p_create_legacy?: boolean; p_import_batch_id: number }; Returns: Json }
       record_followup: {
         Args: {
           p_channel: Database["public"]["Enums"]["followup_channel"]
@@ -1757,6 +1868,7 @@ export type Database = {
       }
     }
     Enums: {
+      agent_recruit_status: "calon" | "terverifikasi" | "ditolak"
       batch_status: "terbuka" | "selesai"
       device_status:
         "gudang" | "dibawa" | "terjual" | "aktif" | "retur_pelanggan" | "rusak"
@@ -1928,6 +2040,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      agent_recruit_status: ["calon", "terverifikasi", "ditolak"],
       batch_status: ["terbuka", "selesai"],
       device_status: [
         "gudang",

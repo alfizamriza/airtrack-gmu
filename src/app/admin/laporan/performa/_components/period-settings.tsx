@@ -66,7 +66,7 @@ export function PeriodSettings({
   function applyBulk() {
     const n = toInt(bulk)
     if (n === null || !Number.isInteger(n) || n < 0 || n > TARGET_MAX) {
-      setError(`Isi angka 0–${TARGET_MAX} untuk semua sales.`)
+      setError(`Isi target per hari 0–${TARGET_MAX} untuk semua sales.`)
       return
     }
     setError(undefined)
@@ -80,10 +80,12 @@ export function PeriodSettings({
       return
     }
     const list = sales.map((s) => ({ sales_id: s.sales_id, target: toInt(targets[s.sales_id] ?? "") }))
-    const bad = list.find((t) => t.target !== null && (!Number.isInteger(t.target) || t.target < 0 || t.target > TARGET_MAX))
+    const bad = list.find(
+      (t) => t.target !== null && (!Number.isInteger(t.target) || t.target < 0 || t.target > TARGET_MAX)
+    )
     if (bad) {
       const name = sales.find((s) => s.sales_id === bad.sales_id)?.name
-      setError(`Target ${name} harus angka bulat 0–${TARGET_MAX}.`)
+      setError(`Target per hari ${name} harus angka bulat 0–${TARGET_MAX}.`)
       document.getElementById(`t-${bad.sales_id}`)?.focus()
       return
     }
@@ -110,7 +112,8 @@ export function PeriodSettings({
         <DialogHeader>
           <DialogTitle>Pengaturan {periodLabel(period)}</DialogTitle>
           <DialogDescription>
-            Target area = jumlah target sales di area itu. Target kosong dihitung 0.
+            Target per hari = jumlah ACT + AGEN yang harus dicapai sales setiap hari. Kosong = 1, isi 0 untuk sales yang
+            tidak ditarget. Target (hari) = hari kerja sebulan untuk setiap sales yang punya target.
           </DialogDescription>
         </DialogHeader>
 
@@ -133,15 +136,15 @@ export function PeriodSettings({
 
           <div className="flex flex-col gap-2 rounded-2xl bg-tint p-4">
             <label htmlFor="s-bulk" className="text-[13px] font-medium text-muted-foreground">
-              Isi target untuk semua sales
+              Isi target per hari untuk semua sales
             </label>
             <div className="flex gap-2">
               <Input
                 id="s-bulk"
                 inputMode="numeric"
                 value={bulk}
-                placeholder="Contoh: 23"
-                onChange={(e) => setBulk(e.target.value.replace(/\D/g, "").slice(0, 5))}
+                placeholder="Contoh: 1"
+                onChange={(e) => setBulk(e.target.value.replace(/\D/g, "").slice(0, 3))}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault()
@@ -172,12 +175,12 @@ export function PeriodSettings({
                     id={`t-${s.sales_id}`}
                     inputMode="numeric"
                     value={targets[s.sales_id] ?? ""}
-                    placeholder="0"
+                    placeholder="1"
                     onChange={(e) =>
-                      setTargets((t) => ({ ...t, [s.sales_id]: e.target.value.replace(/\D/g, "").slice(0, 5) }))
+                      setTargets((t) => ({ ...t, [s.sales_id]: e.target.value.replace(/\D/g, "").slice(0, 3) }))
                     }
                     className="w-24 text-right tabular-nums"
-                    aria-label={`Target ${s.name}`}
+                    aria-label={`Target per hari ${s.name}`}
                     disabled={pending}
                   />
                 </li>

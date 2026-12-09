@@ -5,7 +5,7 @@ import { AdminNav, type AdminNavBadges } from "@/components/admin/admin-nav"
 import { AdminMobileNav } from "@/components/admin/mobile-nav"
 import { AdminUser } from "@/components/admin/admin-user"
 import { ReconOpenBadge } from "@/components/admin/recon-badge"
-import { PickupPendingBadge, TicketNewBadge } from "@/components/admin/ticket-badge"
+import { AgentWaitingBadge, PickupPendingBadge, TicketNewBadge } from "@/components/admin/ticket-badge"
 import { ScanLookup } from "@/components/admin/scan-lookup"
 import { LogoutButton } from "@/components/logout-button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -27,6 +27,11 @@ const NAV_BADGES: AdminNavBadges = {
       <ReconOpenBadge />
     </Suspense>
   ),
+  "/admin/agen": (
+    <Suspense fallback={null}>
+      <AgentWaitingBadge />
+    </Suspense>
+  ),
 }
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
@@ -44,7 +49,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur md:px-8 print:hidden!">
-          <div className="flex items-center gap-1 md:hidden">
+          <div className="flex min-w-0 items-center gap-1 md:hidden">
             <AdminMobileNav badges={NAV_BADGES} />
             <BrandMark />
           </div>

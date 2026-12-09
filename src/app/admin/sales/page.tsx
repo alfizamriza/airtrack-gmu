@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { Suspense } from "react"
 import { requireProfile } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
+import { createAdminClient } from "@/lib/supabase/admin"
 import { PageHeader } from "@/components/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SalesManager } from "./_components/sales-manager"
@@ -13,6 +14,18 @@ type SearchParams = Record<string, string | string[] | undefined>
 
 function one(v: string | string[] | undefined): string {
   return (Array.isArray(v) ? v[0] : v)?.trim() ?? ""
+}
+
+async function loadEmails(): Promise<Map<string, string>> {
+  const map = new Map<string, string>()
+  const admin = createAdminClient()
+  for (let page = 1; page <= 10; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 })
+    if (error) break
+    for (const u of data.users) if (u.email) map.set(u.id, u.email)
+    if (data.users.length < 1000) break
+  }
+  return map
 }
 
 async function SalesData({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -43,10 +56,14 @@ async function SalesData({ searchParams }: { searchParams: Promise<SearchParams>
     )
   }
 
+  // Email login hanya ada di Supabase Auth. createClient() sudah memanggil io(), jadi aman di sini.
+  const emails = await loadEmails()
+
   const held = new Map((summaryRes.data ?? []).map((s) => [s.sales_id, s.modem_dipegang ?? 0]))
 
   const rows: AccountRow[] = profilesRes.data.map(({ area, asm, ...p }) => ({
     ...p,
+    email: emails.get(p.id) ?? null,
     area_name: area?.name ?? null,
     asm_label: asm ? `${asm.asm_code} · ${asm.asm_name}` : null,
     modem_dipegang: held.get(p.id) ?? 0,

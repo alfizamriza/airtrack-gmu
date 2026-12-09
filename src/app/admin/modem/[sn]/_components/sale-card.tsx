@@ -3,7 +3,10 @@ import { Badge } from "@/components/ui/badge"
 import { formatDate, formatDateTime, formatRupiah } from "@/lib/format"
 import { periodLabel } from "@/lib/performance"
 import {
+  INCOMPLETE_LABEL,
+  isIncomplete,
   MATCH_STATUS_LABEL,
+  NO_SALES_LABEL,
   MATCH_STATUS_VARIANT,
   OWNERSHIP_LABEL,
   SALE_CHANNEL_LABEL,
@@ -16,27 +19,28 @@ import { CancelSaleDialog } from "./cancel-sale-dialog"
 
 // Kolom penjualan untuk SaleCard (detail modem dan detail pelanggan)
 export const SALE_SELECT =
-  "id, customer_name, customer_phone, nik_last4, address, village, ownership_type, match_status, sale_status, cancel_reason, sold_at, lat, lng, gps_accuracy_m, location_manual, photo_house_path, photo_device_path, fab_no, sale_channel, agent_name, plan:plans(name), area:areas(name), sales:profiles!field_sales_sales_id_fkey(full_name, sales_agent_code), subscription:subscriptions!field_sales_fab_no_fkey(order_status, activation_date, plan, sales_agent_code, sales_agent_name)"
+  "id, customer_name, customer_phone, nik_last4, address, village, ownership_type, match_status, sale_status, cancel_reason, sold_at, lat, lng, gps_accuracy_m, location_manual, photo_house_path, photo_device_path, fab_no, is_legacy, sale_channel, agent_name, plan:plans(name), area:areas(name), sales:profiles!field_sales_sales_id_fkey(full_name, sales_agent_code), subscription:subscriptions!field_sales_fab_no_fkey(order_status, activation_date, plan, sales_agent_code, sales_agent_name)"
 
 export type SaleRow = {
   id: number
   customer_name: string
-  customer_phone: string
+  customer_phone: string | null
   nik_last4: string | null
-  address: string
+  address: string | null
   village: string | null
   ownership_type: OwnershipType
   match_status: MatchStatus
   sale_status: SaleStatus
   cancel_reason: string | null
   sold_at: string
-  lat: number
-  lng: number
+  lat: number | null
+  lng: number | null
   gps_accuracy_m: number | null
   location_manual: boolean
-  photo_house_path: string
-  photo_device_path: string
+  photo_house_path: string | null
+  photo_device_path: string | null
   fab_no: string | null
+  is_legacy: boolean
   sale_channel: SaleChannel
   agent_name: string | null
   subscription: {
@@ -166,7 +170,7 @@ export function SaleCard({
   canCancel: boolean
 }) {
   const cancelled = sale.sale_status === "dibatalkan"
-  const salesName = sale.sales?.full_name ?? "sales"
+  const salesName = sale.sales?.full_name ?? NO_SALES_LABEL
 
   return (
     <section
@@ -175,11 +179,14 @@ export function SaleCard({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold tracking-tight text-ink">Penjualan</h2>
-        {cancelled ? (
-          <Badge variant="neutral">Dibatalkan</Badge>
-        ) : (
-          <Badge variant={MATCH_STATUS_VARIANT[sale.match_status]}>{MATCH_STATUS_LABEL[sale.match_status]}</Badge>
-        )}
+        <span className="flex flex-wrap gap-2">
+          {isIncomplete(sale) ? <Badge variant="warning">{INCOMPLETE_LABEL}</Badge> : null}
+          {cancelled ? (
+            <Badge variant="neutral">Dibatalkan</Badge>
+          ) : (
+            <Badge variant={MATCH_STATUS_VARIANT[sale.match_status]}>{MATCH_STATUS_LABEL[sale.match_status]}</Badge>
+          )}
+        </span>
       </div>
 
       {cancelled && sale.cancel_reason ? (
@@ -191,29 +198,36 @@ export function SaleCard({
       <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
         <Row label="Pelanggan">{sale.customer_name}</Row>
         <Row label="HP/WA">
-          <a href={`tel:${sale.customer_phone}`} className="font-mono tabular-nums text-primary-strong hover:underline">
-            {sale.customer_phone}
-          </a>
+          {sale.customer_phone ? (
+            <a href={`tel:${sale.customer_phone}`} className="font-mono tabular-nums text-primary-strong hover:underline">
+              {sale.customer_phone}
+            </a>
+          ) : (
+            "-"
+          )}
         </Row>
         <Row label="Alamat">
-          {sale.address}
+          {sale.address ?? "-"}
           {sale.village ? `, ${sale.village}` : ""}
           {sale.area ? <span className="block text-[13px] text-muted-foreground">{sale.area.name}</span> : null}
         </Row>
         <Row label="Paket">
           {sale.plan?.name ?? "-"} · {OWNERSHIP_LABEL[sale.ownership_type]}
         </Row>
-        <Row label="Cara penjualan">
-          {SALE_CHANNEL_LABEL[sale.sale_channel]}
-          {sale.sale_channel === "agen" && sale.agent_name ? ` · ${sale.agent_name}` : null}
-        </Row>
+        {/* Pilihan kanal sudah disembunyikan dari form jual; hanya data lama yang bertanda agen */}
+        {sale.sale_channel === "agen" ? (
+          <Row label="Cara penjualan">
+            {SALE_CHANNEL_LABEL[sale.sale_channel]}
+            {sale.agent_name ? ` · ${sale.agent_name}` : null}
+          </Row>
+        ) : null}
         <Row label="Sales">
           {salesName}
           {sale.sales?.sales_agent_code ? (
             <span className="ml-1 font-mono text-[13px] text-muted-foreground">{sale.sales.sales_agent_code}</span>
           ) : null}
         </Row>
-        <Row label="Tanggal jual">
+        <Row label={sale.is_legacy ? "Tanggal aktivasi (pelanggan lama)" : "Tanggal jual"}>
           <span className="tabular-nums">{formatDateTime(sale.sold_at)}</span>
         </Row>
         {sale.nik_last4 ? (
@@ -222,6 +236,10 @@ export function SaleCard({
           </Row>
         ) : null}
         <Row label="Lokasi">
+          {sale.lat == null || sale.lng == null ? (
+            <span className="text-muted-foreground">Belum ada GPS</span>
+          ) : (
+            <>
           <a
             href={`https://www.google.com/maps?q=${sale.lat},${sale.lng}`}
             target="_blank"
@@ -237,14 +255,19 @@ export function SaleCard({
                 ? `GPS, akurasi ±${Math.round(sale.gps_accuracy_m)} m`
                 : "GPS"}
           </span>
+            </>
+          )}
         </Row>
       </dl>
 
       <ReportInfo sale={sale} billing={billing} />
 
       <div className="grid grid-cols-2 gap-3">
-        <Photo url={photoUrls.get(sale.photo_house_path)} label="Foto rumah" />
-        <Photo url={photoUrls.get(sale.photo_device_path)} label="Foto modem terpasang" />
+        <Photo url={sale.photo_house_path ? photoUrls.get(sale.photo_house_path) : undefined} label="Foto rumah" />
+        <Photo
+          url={sale.photo_device_path ? photoUrls.get(sale.photo_device_path) : undefined}
+          label="Foto modem terpasang"
+        />
       </div>
 
       {canCancel ? (

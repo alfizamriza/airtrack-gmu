@@ -40,7 +40,7 @@ export type FollowupTask = {
   customer: {
     id: number
     name: string
-    phone: string
+    phone: string | null
     address: string
     plan: string | null
   } | null
@@ -278,7 +278,7 @@ export function FollowupCard({ task, today }: { task: FollowupTask; today: strin
           <span className="text-lg font-semibold tracking-tight text-ink">{c.name}</span>
           <span className="text-sm text-muted-foreground">{c.address}</span>
           <span className="text-[13px] text-muted-foreground">
-            <span className="font-mono tabular-nums">{c.phone}</span>
+            <span className="font-mono tabular-nums">{c.phone ?? "HP belum ada"}</span>
             {c.plan ? ` · ${c.plan}` : null}
           </span>
         </Link>

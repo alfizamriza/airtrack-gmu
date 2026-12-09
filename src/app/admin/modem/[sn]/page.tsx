@@ -123,7 +123,7 @@ async function ModemDetail({ params }: { params: Promise<{ sn: string }> }) {
 
   // Foto di bucket privat: signed URL 10 menit (NF-06)
   const photoPaths = [
-    ...sales.flatMap((s) => [s.photo_house_path, s.photo_device_path]),
+    ...sales.flatMap((s) => [s.photo_house_path, s.photo_device_path].filter((p): p is string => !!p)),
     ...(movements ?? []).flatMap((m) => (m.photo_path ? [m.photo_path] : [])),
   ]
   const photoUrls = new Map<string, string>()

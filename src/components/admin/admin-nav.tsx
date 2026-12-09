@@ -9,6 +9,7 @@ import {
   Database,
   FileUp,
   GitCompareArrows,
+  Handshake,
   LayoutDashboard,
   MapPinned,
   MessageSquareWarning,
@@ -33,6 +34,7 @@ export const ADMIN_NAV = [
   { href: "/admin/rekonsiliasi", label: "Rekonsiliasi", icon: GitCompareArrows },
   { href: "/admin/laporan", label: "Laporan", icon: ChartColumn },
   { href: "/admin/sales", label: "Sales", icon: Users },
+  { href: "/admin/agen", label: "Agen", icon: Handshake },
   { href: "/admin/master", label: "Master", icon: Database },
 ] as const
 

@@ -27,7 +27,7 @@ export function ReassignDialog({
 }: {
   id: number
   customerName: string
-  currentSales: string
+  currentSales: string | null // null = pelanggan lama tanpa sales
   sales: Option[]
 }) {
   const router = useRouter()
@@ -67,7 +67,7 @@ export function ReassignDialog({
         <DialogHeader>
           <DialogTitle>Pindahkan {customerName}</DialogTitle>
           <DialogDescription>
-            Sekarang dipegang {currentSales}. Pelanggan, follow-up terjadwal, dan tiket akan pindah ke sales baru.
+            {currentSales ? `Sekarang dipegang ${currentSales}.` : "Pelanggan lama ini belum punya sales."} Pelanggan, follow-up terjadwal, dan tiket akan pindah ke sales baru.
             Pemindahan tercatat di riwayat modem.
           </DialogDescription>
         </DialogHeader>

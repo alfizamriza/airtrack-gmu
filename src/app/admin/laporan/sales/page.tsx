@@ -138,10 +138,13 @@ async function SalesReport({ searchParams }: { searchParams: Promise<SearchParam
     counts.set(id, c)
   }
   for (const s of soldRes.data) {
+    // Pelanggan lama tanpa sales tidak masuk laporan per sales
+    if (!s.sales_id) continue
     bump(s.sales_id, "sold")
     if (s.match_status === "menunggu") bump(s.sales_id, "notActive")
   }
   for (const s of statusRes.data) {
+    if (!s.sales_id) continue
     if (s.map_status === "aktif") bump(s.sales_id, "aktif")
     else if (s.map_status === "suspended") bump(s.sales_id, "suspended")
     else bump(s.sales_id, "menunggu")
@@ -296,8 +299,8 @@ async function SalesReport({ searchParams }: { searchParams: Promise<SearchParam
                       Terjual (input sales)
                       <InfoHint label="Terjual (input sales)">
                         Penjualan yang diinput sales di periode ini (tanggal input di aplikasi), tanpa yang dibatalkan.
-                        Berbeda dengan <strong>Tercapai</strong> di Laporan Performa, yang memakai tanggal aktivasi dari
-                        laporan MyRepublic.
+                        Berbeda dengan <strong>Total ACT</strong> di Laporan Performa, yang memakai tanggal aktivasi
+                        dari laporan MyRepublic.
                       </InfoHint>
                     </span>
                   </TableHead>

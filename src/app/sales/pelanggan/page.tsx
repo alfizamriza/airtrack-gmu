@@ -4,13 +4,15 @@ import { MessageSquareWarning } from "lucide-react"
 import { Suspense } from "react"
 import { requireProfile } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
+import { isIncomplete, joinAddress } from "@/lib/sale"
 import { formatDate } from "@/lib/format"
 import { isMapStatus } from "@/lib/customer"
 import { BrandMark } from "@/components/brand"
 import { LogoutButton } from "@/components/logout-button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SegmentTabs } from "@/components/sales/segment-tabs"
-import { CustomerMap, type MapPoint } from "@/components/customer/customer-map"
+import { CustomerMap } from "@/components/customer/customer-map"
+import { splitByGps } from "@/lib/map-data"
 import { CustomerList, type CustomerItem } from "./_components/customer-list"
 
 export const metadata: Metadata = { title: "Pelanggan" }
@@ -23,12 +25,15 @@ type SearchParams = Record<string, string | string[] | undefined>
 // F-31: peta pelanggan milik sales ini (RLS + filter sales_id)
 async function CustomerMapLoader({ salesId }: { salesId: string }) {
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from("v_customer_status")
-    .select("field_sale_id, customer_name, lat, lng, map_status, serial_number, open_tickets")
-    .eq("sales_id", salesId)
-    .order("field_sale_id")
-    .limit(LIMIT)
+  const [{ data, error }, areasRes] = await Promise.all([
+    supabase
+      .from("v_customer_status")
+      .select("field_sale_id, customer_name, lat, lng, area_id, map_status, serial_number, open_tickets")
+      .eq("sales_id", salesId)
+      .order("field_sale_id")
+      .limit(LIMIT),
+    supabase.from("areas").select("id, name, center_lat, center_lng").order("sort_order").order("name"),
+  ])
   if (error) {
     return (
       <p role="alert" className="rounded-3xl bg-danger p-5 text-danger-foreground">
@@ -36,25 +41,36 @@ async function CustomerMapLoader({ salesId }: { salesId: string }) {
       </p>
     )
   }
-  const points: MapPoint[] = data.map((r) => ({
-    id: r.field_sale_id,
-    name: r.customer_name,
-    lat: r.lat,
-    lng: r.lng,
-    status: isMapStatus(r.map_status) ? r.map_status : "menunggu",
-    sn: r.serial_number,
-    area: null,
-    sales: null,
-    openTickets: r.open_tickets ?? 0,
-  }))
-  if (points.length === 0) {
+  // Dengan GPS = titik; tanpa GPS = satu lingkaran jumlah per area (tanpa titik palsu)
+  const { points, noGps } = splitByGps(
+    data,
+    areasRes.data ?? [],
+    (r, lat, lng) => ({
+      id: r.field_sale_id,
+      name: r.customer_name,
+      lat,
+      lng,
+      status: isMapStatus(r.map_status) ? r.map_status : "menunggu",
+      sn: r.serial_number,
+      area: null,
+      sales: null,
+      openTickets: r.open_tickets ?? 0,
+    }),
+    (r) => ({
+      id: r.field_sale_id,
+      name: r.customer_name,
+      sn: r.serial_number,
+      status: isMapStatus(r.map_status) ? r.map_status : "menunggu",
+    })
+  )
+  if (points.length === 0 && noGps.length === 0) {
     return (
       <p className="rounded-3xl border border-border bg-card p-5 text-center text-muted-foreground">
         Belum ada pelanggan aktif untuk ditampilkan di peta.
       </p>
     )
   }
-  return <CustomerMap points={points} hrefBase="/sales/pelanggan" className="h-[60dvh]" />
+  return <CustomerMap points={points} noGps={noGps} hrefBase="/sales/pelanggan" className="h-[60dvh]" />
 }
 
 async function CustomerLoader({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -84,7 +100,7 @@ async function CustomerLoader({ searchParams }: { searchParams: Promise<SearchPa
   const { data, error } = await supabase
     .from("field_sales")
     .select(
-      "id, customer_name, address, village, ownership_type, match_status, sold_at, plan:plans(name), device:devices(serial_number)"
+      "id, customer_name, customer_phone, address, village, lat, lng, photo_house_path, photo_device_path, is_legacy, ownership_type, match_status, sold_at, plan:plans(name), device:devices(serial_number)"
     )
     .eq("sales_id", me.id)
     .eq("sale_status", "aktif")
@@ -102,12 +118,13 @@ async function CustomerLoader({ searchParams }: { searchParams: Promise<SearchPa
   const items: CustomerItem[] = data.map((c) => ({
     id: c.id,
     name: c.customer_name,
-    address: c.village ? `${c.address}, ${c.village}` : c.address,
+    address: joinAddress(c.address, c.village),
     sn: c.device?.serial_number ?? "-",
     plan: c.plan?.name ?? null,
     ownership: c.ownership_type,
     installedAt: formatDate(c.sold_at),
     match: c.match_status,
+    incomplete: isIncomplete(c),
   }))
 
   return (

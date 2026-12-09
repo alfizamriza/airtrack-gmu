@@ -11,6 +11,7 @@ import {
   CircleDollarSign,
   Clock,
   GitCompareArrows,
+  MapPinOff,
   PackagePlus,
   RotateCcw,
   Truck,
@@ -150,7 +151,7 @@ async function DashboardBody({ searchParams }: { searchParams: Promise<SearchPar
   const staleDays = Math.max(1, Number.parseInt(staleSetting.data?.value ?? "", 10) || 7)
 
   const staleCutoff = daysAgoIso(staleDays)
-  const [countsRes, reconRes, masukRes, soldRes, aktifRes, tarikRes, rusakRes, snapRes, staleRes, areaStock] =
+  const [countsRes, reconRes, masukRes, soldRes, aktifRes, tarikRes, rusakRes, snapRes, staleRes, areaStock, noGpsRes] =
     await Promise.all([
       supabase.from("v_device_status_counts").select("status, total"),
       supabase.from("recon_issues").select("id", { count: "exact", head: true }).eq("status", "terbuka"),
@@ -174,6 +175,12 @@ async function DashboardBody({ searchParams }: { searchParams: Promise<SearchPar
         .order("dibawa_sejak")
         .limit(10),
       loadAreaStock(supabase, staleCutoff),
+      // Pelanggan aktif tanpa koordinat (umumnya pelanggan lama), dihitung per area
+      supabase
+        .from("field_sales")
+        .select("area_id, area:areas(name, sort_order)")
+        .eq("sale_status", "aktif")
+        .is("lat", null),
     ])
 
   if (countsRes.error) {
@@ -193,6 +200,20 @@ async function DashboardBody({ searchParams }: { searchParams: Promise<SearchPar
   const snapTotal = snap.reduce((s, r) => s + r.total, 0)
   const stale = staleRes.data ?? []
   const staleCount = staleRes.count ?? 0
+  const noGpsByArea = new Map<string, { areaId: number | null; name: string; order: number; total: number }>()
+  for (const r of noGpsRes.data ?? []) {
+    const key = String(r.area_id ?? "none")
+    const g = noGpsByArea.get(key) ?? {
+      areaId: r.area_id,
+      name: r.area?.name ?? "Tanpa area",
+      order: r.area?.sort_order ?? Number.MAX_SAFE_INTEGER,
+      total: 0,
+    }
+    g.total += 1
+    noGpsByArea.set(key, g)
+  }
+  const noGps = [...noGpsByArea.values()].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "id"))
+  const noGpsTotal = noGps.reduce((s, g) => s + g.total, 0)
 
   return (
     <>
@@ -258,6 +279,46 @@ async function DashboardBody({ searchParams }: { searchParams: Promise<SearchPar
         )}
       </Section>
 
+      {noGpsRes.error ? (
+        <p role="alert" className="rounded-3xl bg-danger p-5 text-danger-foreground">
+          Data pelanggan tanpa GPS gagal dimuat. Muat ulang halaman.
+        </p>
+      ) : noGpsTotal > 0 ? (
+        <Section
+          id="tanpa-gps"
+          title="Pelanggan belum ada GPS"
+          description="Pelanggan aktif tanpa titik lokasi, umumnya pelanggan lama dari impor. Sales pemilik bisa melengkapinya."
+        >
+          <div className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-5 md:p-6">
+            <p className="flex items-center gap-2 font-medium text-ink">
+              <MapPinOff className="size-5 text-muted-foreground" />
+              <span>
+                Pelanggan belum ada GPS: <span className="tabular-nums">{formatNumber(noGpsTotal)}</span>
+              </span>
+            </p>
+            <ul className="flex flex-col divide-y divide-border rounded-2xl border border-border">
+              {noGps.map((g) => (
+                <li key={g.areaId ?? "none"} className="flex items-center justify-between gap-2 px-4 py-3">
+                  {g.areaId ? (
+                    <Link
+                      href={`/admin/peta?area=${g.areaId}`}
+                      className="text-ink outline-none hover:underline focus-visible:underline"
+                    >
+                      {g.name}
+                    </Link>
+                  ) : (
+                    <span className="text-ink">{g.name}</span>
+                  )}
+                  <span className="text-sm text-muted-foreground">
+                    <span className="font-medium text-ink tabular-nums">{formatNumber(g.total)}</span> pelanggan
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Section>
+      ) : null}
+
       <Section id="arus" title={`Arus ${label}`} description="Kejadian selama periode, dihitung per tanggal WIB.">
         <div className="grid gap-4 sm:grid-cols-2 md:gap-6 xl:grid-cols-5">
           <StatCard label="Masuk" value={masukRes.count ?? 0} icon={PackagePlus} caption="Diterima ke gudang" />
@@ -269,8 +330,8 @@ async function DashboardBody({ searchParams }: { searchParams: Promise<SearchPar
             hint={
               <>
                 Dihitung dari tanggal sales menginput penjualan di aplikasi. Penjualan yang dibatalkan tidak dihitung.
-                Berbeda dengan <strong>Tercapai</strong> di Laporan Performa, yang memakai tanggal aktivasi dari laporan
-                MyRepublic.
+                Berbeda dengan <strong>Total ACT</strong> di Laporan Performa, yang memakai tanggal aktivasi dari
+                laporan MyRepublic.
               </>
             }
           />

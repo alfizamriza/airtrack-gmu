@@ -6,7 +6,7 @@ import { requireProfile } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 import { formatDate, formatNumber } from "@/lib/format"
 import { MAP_STATUS_LABEL, MAP_STATUS_VARIANT, MAP_STATUSES, isMapStatus } from "@/lib/customer"
-import { OWNERSHIP_LABEL } from "@/lib/sale"
+import { INCOMPLETE_LABEL, NO_SALES_LABEL, OWNERSHIP_LABEL } from "@/lib/sale"
 import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -50,7 +50,8 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
 
   const values: CustomerFilterValues = {
     q: sanitizeSearch(one(sp.q)),
-    sales: UUID.test(one(sp.sales)) ? one(sp.sales) : "",
+    // "none" = pelanggan lama yang belum punya sales
+    sales: UUID.test(one(sp.sales)) || one(sp.sales) === "none" ? one(sp.sales) : "",
     area: /^\d+$/.test(one(sp.area)) ? one(sp.area) : "",
     asm: /^\d+$/.test(one(sp.asm)) ? one(sp.asm) : "",
     status: isMapStatus(one(sp.status)) ? one(sp.status) : "",
@@ -70,7 +71,7 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
   let query = supabase
     .from("v_customer_status")
     .select(
-      "field_sale_id, customer_name, serial_number, sales_id, area_id, map_status, open_tickets, sold_at, ownership_type",
+      "field_sale_id, customer_name, serial_number, sales_id, area_id, map_status, open_tickets, sold_at, ownership_type, incomplete",
       {
         count: "exact",
       }
@@ -83,7 +84,8 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
     const like = `%${values.q}%`
     query = query.or(`customer_name.ilike.${like},serial_number.ilike.${like},fab_no.ilike.${like}`)
   }
-  if (values.sales) query = query.eq("sales_id", values.sales)
+  if (values.sales === "none") query = query.is("sales_id", null)
+  else if (values.sales) query = query.eq("sales_id", values.sales)
   if (values.area) query = query.eq("area_id", Number(values.area))
   if (values.status) query = query.eq("map_status", values.status)
   if (values.asm) {
@@ -110,6 +112,7 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
         values={values}
         sales={[
           { value: "", label: "Semua sales" },
+          { value: "none", label: NO_SALES_LABEL },
           ...profiles
             .filter((p) => p.role === "sales")
             .map((p) => ({
@@ -170,11 +173,16 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
                         </span>
                       </TableCell>
                       <TableCell className="font-mono tabular-nums">{c.serial_number}</TableCell>
-                      <TableCell>{(c.sales_id && nameById.get(c.sales_id)) ?? "-"}</TableCell>
+                      <TableCell>
+                        {c.sales_id ? (nameById.get(c.sales_id) ?? "-") : (
+                          <span className="text-muted-foreground">{NO_SALES_LABEL}</span>
+                        )}
+                      </TableCell>
                       <TableCell>{(c.area_id && areaById.get(c.area_id)) ?? "-"}</TableCell>
                       <TableCell>
                         <span className="flex flex-wrap items-center gap-1.5">
                           <Badge variant={MAP_STATUS_VARIANT[status]}>{MAP_STATUS_LABEL[status]}</Badge>
+                          {c.incomplete ? <Badge variant="warning">{INCOMPLETE_LABEL}</Badge> : null}
                           {c.open_tickets ? (
                             <Badge variant="danger">
                               <MessageSquareWarning /> {c.open_tickets} keluhan
@@ -203,11 +211,12 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
                       <span className="font-medium text-ink">{c.customer_name}</span>
                       <span className="flex flex-wrap gap-1.5">
                         <Badge variant={MAP_STATUS_VARIANT[status]}>{MAP_STATUS_LABEL[status]}</Badge>
+                        {c.incomplete ? <Badge variant="warning">{INCOMPLETE_LABEL}</Badge> : null}
                         {c.open_tickets ? <Badge variant="danger">{c.open_tickets} keluhan</Badge> : null}
                       </span>
                       <span className="text-[13px] text-muted-foreground">
                         <span className="font-mono">{c.serial_number}</span> ·{" "}
-                        {(c.sales_id && nameById.get(c.sales_id)) ?? "-"} · {formatDate(c.sold_at)}
+                        {c.sales_id ? (nameById.get(c.sales_id) ?? "-") : NO_SALES_LABEL} · {formatDate(c.sold_at)}
                       </span>
                     </div>
                     <ChevronRight className="size-5 shrink-0 text-muted-foreground" />

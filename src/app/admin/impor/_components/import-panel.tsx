@@ -74,6 +74,8 @@ export function ImportPanel() {
   const [progress, setProgress] = React.useState({ done: 0, total: 0 })
   const [batchId, setBatchId] = React.useState<number | null>(null)
   const [summary, setSummary] = React.useState<ImportSummary | null>(null)
+  // Opsi pelanggan lama: SN di stok yang belum punya penjualan dibuatkan pelanggan legacy
+  const [createLegacy, setCreateLegacy] = React.useState(false)
   const previewToken = React.useRef(0)
 
   const periodMonth = month ? Number(month.slice(5, 7)) : null
@@ -227,14 +229,17 @@ export function ImportPanel() {
 
   async function reconcile(id: number) {
     setPhase("saving")
-    const f = await finishImport({ batch_id: id })
+    const f = await finishImport({ batch_id: id, create_legacy: createLegacy })
     if (!f.ok || !f.data) {
       setPhase("ready")
       return setError(f.message ?? "Pencocokan gagal.")
     }
     setSummary(f.data)
     setPhase("done")
-    toast.success(`${formatNumber(valid.length)} baris tersimpan, ${formatNumber(f.data.matched)} cocok.`)
+    toast.success(
+      `${formatNumber(valid.length)} baris tersimpan, ${formatNumber(f.data.matched)} cocok` +
+        (f.data.legacy > 0 ? `, ${formatNumber(f.data.legacy)} pelanggan lama dibuat.` : ".")
+    )
     router.refresh()
   }
 
@@ -428,6 +433,24 @@ export function ImportPanel() {
             </div>
           ) : null}
 
+          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border p-4 has-focus-visible:ring-2 has-focus-visible:ring-primary/30">
+            <input
+              type="checkbox"
+              checked={createLegacy}
+              onChange={(e) => setCreateLegacy(e.target.checked)}
+              disabled={saving}
+              className="mt-0.5 size-5 shrink-0 accent-primary"
+            />
+            <span className="flex flex-col gap-0.5">
+              <span className="font-medium text-ink">Buat pelanggan lama untuk SN yang belum punya penjualan</span>
+              <span className="text-[13px] text-muted-foreground">
+                Untuk data historis. SN yang ada di stok (Aktif) tapi belum diinput sales dibuatkan pelanggan dari
+                laporan: nama tersamar, alamat = city, sales dari kode sales (kosong kalau tidak ada akunnya). Tanpa
+                pengecualian &quot;belum diinput&quot; dan tanpa follow-up cek instalasi/sapa.
+              </span>
+            </span>
+          </label>
+
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={reset} disabled={saving}>
               Batal
@@ -459,6 +482,37 @@ export function ImportPanel() {
               </p>
             </div>
           </div>
+          {summary.legacy > 0 ? (
+            <div className="flex flex-col gap-1 rounded-2xl bg-tint px-4 py-3 text-sm text-ink">
+              <span className="font-medium">{formatNumber(summary.legacy)} pelanggan lama dibuat</span>
+              {summary.legacyNoSales > 0 ? (
+                <span>
+                  {formatNumber(summary.legacyNoSales)} belum ada sales (kode sales tidak punya akun).{" "}
+                  <Link href="/admin/pelanggan?sales=none" className="font-medium underline">
+                    Lihat dan pindahkan ke sales
+                  </Link>
+                </span>
+              ) : null}
+              {summary.legacyUnknownCpe > 0 ? (
+                <span>{formatNumber(summary.legacyUnknownCpe)} tanpa CPE Status Rent/Buy, dicatat sebagai sewa.</span>
+              ) : null}
+            </div>
+          ) : null}
+          {summary.unmappedCities.length > 0 ? (
+            <div className="flex flex-col gap-1 rounded-2xl bg-warning px-4 py-3 text-sm text-warning-foreground">
+              <span className="font-medium">City tanpa pemetaan area: pelanggan masuk &quot;Tanpa area&quot;</span>
+              <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                {summary.unmappedCities.map((c) => (
+                  <li key={c.city}>
+                    {c.city}: {formatNumber(c.count)}
+                  </li>
+                ))}
+              </ul>
+              <Link href="/admin/master" className="w-fit font-medium underline">
+                Tambah pemetaan di Master
+              </Link>
+            </div>
+          ) : null}
           {issueTotal > 0 ? (
             <div className="flex flex-col gap-2 rounded-2xl bg-warning px-4 py-3 text-sm text-warning-foreground">
               <span className="font-medium">{formatNumber(issueTotal)} pengecualian baru</span>

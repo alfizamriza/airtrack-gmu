@@ -1,17 +1,18 @@
+import Image from "next/image"
 import { cn } from "cn"
 
-// Logo teks "MORA Air" (DESIGN.md 1 & 5. Navigasi)
+// Logo MyRepublic Air × Global USK (public/images/logo-air.png, hasil pangkas dari Air.png).
+// Tinggi bawaan 24 px (HP) / 28 px (laptop); lebar mengikuti rasio dan tidak melewati wadah.
 export function BrandMark({ className }: { className?: string }) {
   return (
-    <span className={cn("flex items-center gap-2", className)}>
-      <span
-        aria-hidden="true"
-        className="flex size-8 items-center justify-center rounded-full bg-primary text-[13px] font-semibold text-primary-foreground"
-      >
-        M
-      </span>
-      <span className="text-lg font-semibold tracking-tight text-ink">MORA Air</span>
-    </span>
+    <Image
+      src="/images/logo-air.png"
+      alt="MORA Air · MyRepublic Air × Global USK"
+      width={1263}
+      height={160}
+      priority
+      className={cn("h-6 w-auto max-w-full object-contain object-left md:h-7", className)}
+    />
   )
 }
 

@@ -18,6 +18,7 @@ import {
   WAREHOUSE_AREA_KEY,
   WA_TEMPLATE_MAX,
   areaSchema,
+  cityMapSchema,
   isTextSetting,
   asmSchema,
   materialSchema,
@@ -25,11 +26,12 @@ import {
   settingSchema,
 } from "@/lib/validations/master"
 import type { Tables } from "@/types/database"
-import { saveArea, saveAsm, saveMaterial, savePlan, saveSetting, setPlanActive } from "../actions"
+import { saveArea, saveAsm, saveCityMap, saveMaterial, savePlan, saveSetting, setPlanActive } from "../actions"
 import { EntityDialog, type FieldConfig } from "./entity-dialog"
 import { MasterList, type Column } from "./master-list"
 
-type Area = Pick<Tables<"areas">, "id" | "name">
+type Area = Pick<Tables<"areas">, "id" | "name" | "center_lat" | "center_lng">
+type CityMap = Pick<Tables<"city_area_map">, "id" | "city_name" | "area_id"> & { area: { name: string } | null }
 type Asm = Pick<Tables<"asms">, "id" | "asm_code" | "asm_name" | "bsm_code" | "bsm_name">
 type Material = Pick<Tables<"materials">, "id" | "material_code" | "name">
 type Plan = Pick<Tables<"plans">, "id" | "name" | "price_before_tax" | "is_active">
@@ -37,6 +39,7 @@ type Setting = Tables<"app_settings">
 
 export type MasterData = {
   areas: Area[]
+  cityMaps: CityMap[]
   asms: Asm[]
   materials: Material[]
   plans: Plan[]
@@ -45,6 +48,7 @@ export type MasterData = {
 
 const TABS = [
   { value: "area", label: "Area" },
+  { value: "city", label: "Pemetaan city" },
   { value: "asm", label: "ASM/BSM" },
   { value: "material", label: "Material" },
   { value: "paket", label: "Paket" },
@@ -53,7 +57,26 @@ const TABS = [
 
 type TabValue = (typeof TABS)[number]["value"]
 
-const AREA_FIELDS: FieldConfig[] = [{ name: "name", label: "Nama area", placeholder: "Kabupaten Bireuen" }]
+const AREA_FIELDS: FieldConfig[] = [
+  { name: "name", label: "Nama area", placeholder: "Kabupaten Bireuen" },
+  {
+    name: "center_lat",
+    label: "Latitude titik pusat (opsional)",
+    hint: "Tempat lingkaran pelanggan tanpa GPS di peta.",
+    placeholder: "5.2030",
+    inputMode: "decimal",
+    mono: true,
+    half: true,
+  },
+  {
+    name: "center_lng",
+    label: "Longitude titik pusat (opsional)",
+    placeholder: "96.7010",
+    inputMode: "decimal",
+    mono: true,
+    half: true,
+  },
+]
 const ASM_FIELDS: FieldConfig[] = [
   { name: "asm_code", label: "Kode ASM", placeholder: "7000123", mono: true, inputMode: "numeric", half: true },
   { name: "asm_name", label: "Nama ASM", placeholder: "KOTA BANDA ACEH - KHALIDI HD", half: true },
@@ -85,6 +108,7 @@ const PLAN_FIELDS: FieldConfig[] = [
 
 type DialogState =
   | { kind: "area"; row?: Area }
+  | { kind: "city"; row?: CityMap }
   | { kind: "asm"; row?: Asm }
   | { kind: "material"; row?: Material }
   | { kind: "plan"; row?: Plan }
@@ -205,7 +229,30 @@ export function MasterManager({ data }: { data: MasterData }) {
   const [dialog, setDialog] = React.useState<DialogState>(null)
   const close = React.useCallback(() => setDialog(null), [])
 
-  const areaColumns: Column<Area>[] = [{ key: "name", header: "Nama area", cell: (r) => r.name, mobile: "primary" }]
+  const areaColumns: Column<Area>[] = [
+    { key: "name", header: "Nama area", cell: (r) => r.name, mobile: "primary" },
+    {
+      key: "center",
+      header: "Titik pusat",
+      cell: (r) =>
+        r.center_lat != null && r.center_lng != null ? (
+          <span className="font-mono tabular-nums">
+            {r.center_lat}, {r.center_lng}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">Belum diisi</span>
+        ),
+    },
+  ]
+  const cityColumns: Column<CityMap>[] = [
+    { key: "city_name", header: "City di laporan", cell: (r) => r.city_name, mobile: "primary" },
+    { key: "area", header: "Area", cell: (r) => r.area?.name ?? "-" },
+  ]
+  const areaOptions = data.areas.map((a) => ({ value: String(a.id), label: a.name }))
+  const cityFields: FieldConfig[] = [
+    { name: "city_name", label: "City di laporan", placeholder: "Kabupaten Bireuen" },
+    { name: "area_id", label: "Area", placeholder: "Pilih area", options: areaOptions },
+  ]
   const asmColumns: Column<Asm>[] = [
     { key: "asm_name", header: "Nama ASM", cell: (r) => r.asm_name, mobile: "primary" },
     {
@@ -276,6 +323,23 @@ export function MasterManager({ data }: { data: MasterData }) {
             rowKey={(r) => r.id}
             empty="Belum ada area."
             actions={(r) => <EditButton label={`Ubah ${r.name}`} onClick={() => setDialog({ kind: "area", row: r })} />}
+          />
+        </TabsContent>
+
+        <TabsContent value="city" className="flex flex-col gap-4">
+          <TabHeader
+            text="Kolom City di laporan MyRepublic dan area tujuannya. Dipakai saat membuat pelanggan lama dari impor."
+            addLabel="Tambah pemetaan"
+            onAdd={() => setDialog({ kind: "city" })}
+          />
+          <MasterList
+            rows={data.cityMaps}
+            columns={cityColumns}
+            rowKey={(r) => r.id}
+            empty="Belum ada pemetaan city."
+            actions={(r) => (
+              <EditButton label={`Ubah ${r.city_name}`} onClick={() => setDialog({ kind: "city", row: r })} />
+            )}
           />
         </TabsContent>
 
@@ -352,7 +416,27 @@ export function MasterManager({ data }: { data: MasterData }) {
           schema={areaSchema}
           action={saveArea}
           id={dialog.row?.id}
-          initial={dialog.row ? { name: dialog.row.name } : undefined}
+          initial={
+            dialog.row
+              ? {
+                  name: dialog.row.name,
+                  center_lat: dialog.row.center_lat?.toString() ?? "",
+                  center_lng: dialog.row.center_lng?.toString() ?? "",
+                }
+              : undefined
+          }
+          onClose={close}
+        />
+      ) : null}
+      {dialog?.kind === "city" ? (
+        <EntityDialog
+          title={dialog.row ? "Ubah pemetaan city" : "Tambah pemetaan city"}
+          description="Tulis nama city persis seperti di laporan. Huruf besar/kecil dan spasi di ujung diabaikan."
+          fields={cityFields}
+          schema={cityMapSchema}
+          action={saveCityMap}
+          id={dialog.row?.id}
+          initial={dialog.row ? { city_name: dialog.row.city_name, area_id: String(dialog.row.area_id) } : undefined}
           onClose={close}
         />
       ) : null}

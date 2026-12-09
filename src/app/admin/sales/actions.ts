@@ -1,5 +1,6 @@
 "use server"
 
+import { randomInt } from "node:crypto"
 import { revalidatePath } from "next/cache"
 import { assertAdmin } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
@@ -9,13 +10,17 @@ import {
   createAdminSchema,
   createSalesSchema,
   resetPasswordSchema,
+  teamImportSchema,
   updateSalesSchema,
   type CreateAdminInput,
   type CreateSalesInput,
   type ResetPasswordInput,
+  type TeamImportInput,
   type UpdateSalesInput,
 } from "@/lib/validations/account"
 import { fromUnknownError, fromZodError, type ActionResult } from "@/lib/action-result"
+import { nameKey, teamEmail, uniqueEmail } from "@/lib/team-import"
+import type { TeamImportResult } from "./types"
 
 const PATH = "/admin/sales"
 // "Selamanya" untuk ban akun nonaktif (sekitar 100 tahun)
@@ -74,6 +79,98 @@ export async function createSales(input: CreateSalesInput): Promise<ActionResult
 
     revalidatePath(PATH)
     return { ok: true, message: `Akun sales ${v.full_name} dibuat. Sales wajib ganti password saat login pertama.` }
+  } catch (e) {
+    return fromUnknownError(e)
+  }
+}
+
+// Password awal impor tim: 10 karakter, pasti ada huruf besar, huruf kecil, dan angka.
+// Huruf/angka yang mirip (0/O, 1/l/I) tidak dipakai supaya mudah dibacakan ke sales.
+function generatePassword(): string {
+  const upper = "ABCDEFGHJKMNPQRSTUVWXYZ"
+  const lower = "abcdefghijkmnpqrstuvwxyz"
+  const digit = "23456789"
+  const all = upper + lower + digit
+  const pick = (set: string) => set[randomInt(set.length)]
+  const chars = [pick(upper), pick(lower), pick(digit), ...Array.from({ length: 7 }, () => pick(all))]
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1)
+    ;[chars[i], chars[j]] = [chars[j], chars[i]]
+  }
+  return chars.join("")
+}
+
+// Impor tim dari sheet "04 MASTER TIM": akun sales dibuat satu per satu dengan satu password awal.
+// Profil dibuat trigger handle_new_user; must_change_password bawaan true -> wajib ganti saat login pertama.
+export async function importTeam(input: TeamImportInput): Promise<ActionResult<TeamImportResult>> {
+  try {
+    await assertAdmin()
+    const parsed = teamImportSchema.safeParse(input)
+    if (!parsed.success) return fromZodError(parsed.error)
+    const admin = createAdminClient()
+
+    const { data: profiles, error: profError } = await admin.from("profiles").select("full_name, sales_agent_code")
+    if (profError) return { ok: false, message: "Data akun gagal dibaca. Coba lagi." }
+    const names = new Set(profiles.map((p) => nameKey(p.full_name)))
+    const codes = new Set(profiles.map((p) => p.sales_agent_code).filter(Boolean))
+
+    const taken = new Set<string>()
+    for (let page = 1; ; page++) {
+      const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 })
+      if (error) return { ok: false, message: "Daftar akun gagal dibaca. Coba lagi." }
+      for (const u of data.users) if (u.email) taken.add(u.email.toLowerCase())
+      if (data.users.length < 1000) break
+    }
+
+    const password = generatePassword()
+    const created: TeamImportResult["created"] = []
+    const skipped: TeamImportResult["skipped"] = []
+    for (const r of parsed.data.rows) {
+      if (names.has(nameKey(r.full_name))) {
+        skipped.push({ name: r.full_name, reason: "Sudah ada akun dengan nama ini." })
+        continue
+      }
+      if (r.sales_agent_code && codes.has(r.sales_agent_code)) {
+        skipped.push({ name: r.full_name, reason: `Kode sales ${r.sales_agent_code} sudah terdaftar.` })
+        continue
+      }
+      const email = uniqueEmail(teamEmail(r.full_name, r.sales_agent_code), taken)
+      const { error } = await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        app_metadata: { role: "sales" },
+        user_metadata: {
+          full_name: r.full_name,
+          sales_agent_code: r.sales_agent_code,
+          area_id: r.area_id,
+        },
+      })
+      if (error) {
+        if (error.code === "weak_password") {
+          return { ok: false, message: "Password awal ditolak Supabase. Coba lagi; password baru akan dibuat." }
+        }
+        skipped.push({
+          name: r.full_name,
+          reason:
+            error.code === "email_exists" || error.code === "user_already_exists"
+              ? `Email ${email} sudah dipakai.`
+              : "Akun gagal dibuat.",
+        })
+        continue
+      }
+      taken.add(email)
+      names.add(nameKey(r.full_name))
+      if (r.sales_agent_code) codes.add(r.sales_agent_code)
+      created.push({ name: r.full_name, email })
+    }
+
+    if (created.length > 0) revalidatePath(PATH)
+    return {
+      ok: true,
+      message: `${created.length} akun sales dibuat${skipped.length ? `, ${skipped.length} dilewati` : ""}.`,
+      data: { password: created.length > 0 ? password : null, created, skipped },
+    }
   } catch (e) {
     return fromUnknownError(e)
   }

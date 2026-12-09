@@ -30,7 +30,9 @@ export async function reassignCustomer(input: ReassignInput): Promise<ActionResu
       .update({ sales_id })
       .eq("id", id)
       .eq("sale_status", "aktif")
-      .neq("sales_id", sales_id)
+      // sales_id <> x bernilai NULL untuk pelanggan lama tanpa sales, jadi NULL ditangkap terpisah.
+      // sales_id sudah divalidasi sebagai UUID, aman dipakai di .or()
+      .or(`sales_id.is.null,sales_id.neq.${sales_id}`)
       .select("id")
     if (error) return { ok: false, message: "Pelanggan gagal dipindahkan. Coba lagi." }
     if (!data?.length) {
@@ -39,6 +41,7 @@ export async function reassignCustomer(input: ReassignInput): Promise<ActionResu
 
     revalidatePath(`/admin/pelanggan/${id}`)
     revalidatePath("/admin/pelanggan")
+    revalidatePath("/admin/peta")
     return { ok: true, message: `Pelanggan dipindahkan ke ${target.full_name}.` }
   } catch (e) {
     return fromUnknownError(e)

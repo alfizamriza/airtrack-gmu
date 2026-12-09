@@ -34,3 +34,40 @@ export const SALE_STATUS_LABEL: Record<SaleStatus, string> = {
   aktif: "Aktif",
   dibatalkan: "Dibatalkan",
 }
+
+// Pelanggan lama (dibuat dari laporan pembayaran): HP, alamat, GPS, dan foto bisa kosong
+// sampai dilengkapi sales pemilik atau admin.
+type CompletenessFields = {
+  is_legacy: boolean
+  customer_phone: string | null
+  address: string | null
+  lat: number | null
+  lng: number | null
+  photo_house_path: string | null
+  photo_device_path: string | null
+}
+
+export function isIncomplete(fs: CompletenessFields): boolean {
+  return (
+    fs.is_legacy &&
+    (!fs.customer_phone ||
+      !fs.address ||
+      fs.lat == null ||
+      fs.lng == null ||
+      !fs.photo_house_path ||
+      !fs.photo_device_path)
+  )
+}
+
+export const INCOMPLETE_LABEL = "Data belum lengkap"
+export const NO_SALES_LABEL = "Belum ada sales"
+
+// "Jl. Mawar 3, Lampineung" ; alamat kosong (pelanggan lama) jadi "-"
+export function joinAddress(address: string | null | undefined, village?: string | null): string {
+  return (
+    [address, village]
+      .map((v) => (v ?? "").trim())
+      .filter(Boolean)
+      .join(", ") || "-"
+  )
+}

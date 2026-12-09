@@ -4,12 +4,7 @@ import { revalidatePath } from "next/cache"
 import { assertAdmin } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 import { fromUnknownError, fromZodError, type ActionResult } from "@/lib/action-result"
-import {
-  importChunkSchema,
-  previewSchema,
-  startImportSchema,
-  type ImportChunkInput,
-} from "@/lib/validations/report"
+import { importChunkSchema, previewSchema, startImportSchema, type ImportChunkInput } from "@/lib/validations/report"
 import type { Database } from "@/types/database"
 
 type ReconType = Database["public"]["Enums"]["recon_type"]
@@ -71,12 +66,10 @@ export async function importChunk(input: ImportChunkInput): Promise<ActionResult
     const { batch_id, period, rows } = parsed.data
 
     const supabase = await createClient()
-    const { error: subError } = await supabase
-      .from("subscriptions")
-      .upsert(
-        rows.map((r) => ({ ...r.sub, import_batch_id: batch_id })),
-        { onConflict: "fab_no" }
-      )
+    const { error: subError } = await supabase.from("subscriptions").upsert(
+      rows.map((r) => ({ ...r.sub, import_batch_id: batch_id })),
+      { onConflict: "fab_no" }
+    )
     if (subError) {
       if (subError.code === "23505" && /subscription_id/.test(subError.message + (subError.details ?? ""))) {
         return {
@@ -84,17 +77,21 @@ export async function importChunk(input: ImportChunkInput): Promise<ActionResult
           message: "Ada subscription_id yang sudah dipakai FAB No. lain di database. Periksa baris di potongan ini.",
         }
       }
-      return { ok: false, message: "Data langganan gagal disimpan. Tekan Simpan lagi; baris yang sudah masuk tidak dobel." }
+      return {
+        ok: false,
+        message: "Data langganan gagal disimpan. Tekan Simpan lagi; baris yang sudah masuk tidak dobel.",
+      }
     }
 
-    const { error: billError } = await supabase
-      .from("monthly_billings")
-      .upsert(
-        rows.map((r) => ({ ...r.bill, fab_no: r.sub.fab_no, period, import_batch_id: batch_id })),
-        { onConflict: "fab_no,period" }
-      )
+    const { error: billError } = await supabase.from("monthly_billings").upsert(
+      rows.map((r) => ({ ...r.bill, fab_no: r.sub.fab_no, period, import_batch_id: batch_id })),
+      { onConflict: "fab_no,period" }
+    )
     if (billError) {
-      return { ok: false, message: "Data tagihan gagal disimpan. Tekan Simpan lagi; baris yang sudah masuk tidak dobel." }
+      return {
+        ok: false,
+        message: "Data tagihan gagal disimpan. Tekan Simpan lagi; baris yang sudah masuk tidak dobel.",
+      }
     }
 
     return { ok: true, data: { saved: rows.length } }
@@ -107,10 +104,36 @@ export type ImportSummary = {
   total: number
   matched: number
   issues: Partial<Record<ReconType, number>>
+  // Opsi "Buat pelanggan lama": jumlah yang dibuat dan peringatannya
+  legacy: number
+  legacyNoSales: number
+  legacyUnknownCpe: number
+  unmappedCities: { city: string; count: number }[]
+}
+
+// Hasil jsonb reconcile_import
+function parseReconcile(raw: unknown) {
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0)
+  const cities = Array.isArray(o.unmapped_cities) ? o.unmapped_cities : []
+  return {
+    matched: n(o.matched),
+    legacy: n(o.legacy),
+    legacyNoSales: n(o.legacy_no_sales),
+    legacyUnknownCpe: n(o.legacy_unknown_cpe),
+    unmappedCities: cities.flatMap((c) =>
+      c && typeof c === "object" && typeof (c as { city?: unknown }).city === "string"
+        ? [{ city: (c as { city: string }).city, count: n((c as { count?: unknown }).count) }]
+        : []
+    ),
+  }
 }
 
 // F-28: cocokkan sn_cpe dengan modem (RPC reconcile_import), lalu hitung pengecualian baru
-export async function finishImport(input: { batch_id: number }): Promise<ActionResult<ImportSummary>> {
+export async function finishImport(input: {
+  batch_id: number
+  create_legacy?: boolean
+}): Promise<ActionResult<ImportSummary>> {
   try {
     await assertAdmin()
     const batchId = Number(input.batch_id)
@@ -124,7 +147,10 @@ export async function finishImport(input: { batch_id: number }): Promise<ActionR
       .single()
     if (batchError) return { ok: false, message: "Batch impor tidak ditemukan." }
 
-    const { data: matched, error } = await supabase.rpc("reconcile_import", { p_import_batch_id: batchId })
+    const { data: raw, error } = await supabase.rpc("reconcile_import", {
+      p_import_batch_id: batchId,
+      p_create_legacy: input.create_legacy === true,
+    })
     if (error) {
       return { ok: false, message: "Data tersimpan, tapi pencocokan gagal. Tekan Cocokkan ulang." }
     }
@@ -136,10 +162,19 @@ export async function finishImport(input: { batch_id: number }): Promise<ActionR
     const counts: Partial<Record<ReconType, number>> = {}
     for (const i of issues ?? []) counts[i.type] = (counts[i.type] ?? 0) + 1
 
-    for (const p of ["/admin/impor", "/admin/rekonsiliasi", "/admin/modem", "/admin/dashboard", "/sales/pelanggan"]) {
+    for (const p of [
+      "/admin/impor",
+      "/admin/rekonsiliasi",
+      "/admin/modem",
+      "/admin/dashboard",
+      "/admin/pelanggan",
+      "/admin/peta",
+      "/sales/pelanggan",
+    ]) {
       revalidatePath(p)
     }
-    return { ok: true, data: { total: after?.rows_total ?? 0, matched: matched ?? 0, issues: counts } }
+    const result = parseReconcile(raw)
+    return { ok: true, data: { total: after?.rows_total ?? 0, issues: counts, ...result } }
   } catch (e) {
     return fromUnknownError(e)
   }

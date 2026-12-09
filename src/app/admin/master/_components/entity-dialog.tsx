@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Field, FormMessage } from "@/components/form/field"
+import { SelectField, type Option } from "@/components/form/select-field"
 import { formToObject, useServerForm } from "@/hooks/use-server-form"
 import type { ActionResult } from "@/lib/action-result"
 
@@ -28,6 +29,8 @@ export type FieldConfig = {
   inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"]
   // Disusun berdampingan di layar lebar
   half?: boolean
+  // Diisi = tampil sebagai pilihan (select), bukan input teks
+  options?: Option[]
 }
 
 // Dialog tambah/ubah generik untuk tabel master (F-03, F-04)
@@ -88,17 +91,28 @@ export function EntityDialog<S extends z.ZodType>({
                 error={error}
                 className={f.half ? undefined : "sm:col-span-2"}
               >
-                <Input
-                  id={fid}
-                  name={f.name}
-                  defaultValue={initial?.[f.name] ?? ""}
-                  placeholder={f.placeholder}
-                  inputMode={f.inputMode}
-                  autoComplete="off"
-                  autoFocus={i === 0}
-                  className={cn(f.mono && "font-mono tabular-nums")}
-                  aria-invalid={!!error}
-                />
+                {f.options ? (
+                  <SelectField
+                    id={fid}
+                    name={f.name}
+                    options={f.options}
+                    defaultValue={initial?.[f.name] ?? null}
+                    placeholder={f.placeholder}
+                    invalid={!!error}
+                  />
+                ) : (
+                  <Input
+                    id={fid}
+                    name={f.name}
+                    defaultValue={initial?.[f.name] ?? ""}
+                    placeholder={f.placeholder}
+                    inputMode={f.inputMode}
+                    autoComplete="off"
+                    autoFocus={i === 0}
+                    className={cn(f.mono && "font-mono tabular-nums")}
+                    aria-invalid={!!error}
+                  />
+                )}
               </Field>
             )
           })}

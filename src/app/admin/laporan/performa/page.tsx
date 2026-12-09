@@ -57,7 +57,7 @@ async function PerformaContent({ searchParams }: { searchParams: Promise<SearchP
 
   const targetBySales = new Map((targetsRes.data ?? []).map((t) => [t.sales_id, t.target]))
   const settingsSales: SettingsSales[] = report.sales
-    .filter((s): s is typeof s & { sales_id: string } => s.has_account && !!s.sales_id)
+    .filter((s): s is typeof s & { sales_id: string } => s.kind === "sales" && !!s.sales_id)
     .map((s) => ({
       sales_id: s.sales_id,
       name: s.name,
@@ -123,7 +123,7 @@ export default function PerformaPage({ searchParams }: PageProps<"/admin/laporan
       <div className="flex flex-col gap-4 print:hidden">
         <PageHeader
           title="Laporan performa"
-          description="Dashboard Monitoring Tim MORA: target, pencapaian ACT dan AGEN per area dan per sales."
+          description="Dashboard Monitoring Tim MORA: hari tercapai terhadap target harian, ACT dan AGEN per area dan per sales."
         />
         <ReportTabs active="performa" />
       </div>

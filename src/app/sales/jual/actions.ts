@@ -93,8 +93,9 @@ export async function sellDevice(input: SellInput): Promise<ActionResult<{ id: n
       p_location_manual: v.location_manual,
       p_photo_house_path: v.photo_house_path,
       p_photo_device_path: v.photo_device_path,
-      p_sale_channel: v.sale_channel,
-      p_agent_name: v.sale_channel === "agen" ? v.agent_name : undefined,
+      // AGEN di laporan = rekrutan agen (agent_recruits), bukan kanal jual.
+      // Draf lama atau antrean offline yang masih berisi "agen" tetap disimpan sebagai langsung.
+      p_sale_channel: "act",
     })
     if (error) {
       const raw = error.message

@@ -4,6 +4,7 @@ import { Suspense } from "react"
 import { ChevronLeft } from "lucide-react"
 import { requireProfile } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
+import { joinAddress } from "@/lib/sale"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TicketForm, type TicketCustomer } from "./_components/ticket-form"
 
@@ -40,7 +41,7 @@ async function TicketLoader({
     id: c.id,
     name: c.customer_name,
     sn: c.device?.serial_number ?? "-",
-    address: c.village ? `${c.address}, ${c.village}` : c.address,
+    address: joinAddress(c.address, c.village),
   }))
   const initialId = wanted && customers.some((c) => c.id === wanted) ? wanted : null
 

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import {
+  FileSpreadsheet,
   KeyRound,
   MoreHorizontal,
   Pencil,
@@ -40,10 +41,12 @@ import {
   ReactivateDialog,
   ResetPasswordDialog,
 } from "./account-dialogs"
+import { TeamImportDialog } from "./team-import-dialog"
 
 type DialogState =
   | { type: "create-sales" }
   | { type: "create-admin" }
+  | { type: "import" }
   | { type: "edit"; row: AccountRow }
   | { type: "reset"; row: AccountRow }
   | { type: "deactivate"; row: AccountRow }
@@ -151,6 +154,7 @@ export function SalesManager({
           !q ||
           r.full_name.toLowerCase().includes(q) ||
           (r.sales_agent_code ?? "").includes(q) ||
+          (r.email ?? "").toLowerCase().includes(q) ||
           (r.phone ?? "").includes(q)
       )
       // Aktif di atas, nonaktif di bawah
@@ -169,6 +173,9 @@ export function SalesManager({
           </TabsList>
         </Tabs>
         <div className="flex flex-col gap-2 sm:flex-row">
+          <Button variant="outline" onClick={() => setDialog({ type: "import" })}>
+            <FileSpreadsheet /> Impor dari Excel
+          </Button>
           <Button variant="outline" onClick={() => setDialog({ type: "create-admin" })}>
             <ShieldPlus /> Tambah admin
           </Button>
@@ -189,7 +196,7 @@ export function SalesManager({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={isSales ? "Cari nama, kode sales, atau HP" : "Cari nama atau HP"}
+          placeholder={isSales ? "Cari nama, kode sales, email, atau HP" : "Cari nama, email, atau HP"}
           aria-label="Cari akun"
           className="pl-10"
         />
@@ -211,6 +218,7 @@ export function SalesManager({
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Nama</TableHead>
+                  <TableHead>Email</TableHead>
                   {isSales ? (
                     <>
                       <TableHead>Kode sales</TableHead>
@@ -234,6 +242,9 @@ export function SalesManager({
                       {r.id === meId ? (
                         <span className="ml-2 text-[13px] text-muted-foreground">(Anda)</span>
                       ) : null}
+                    </TableCell>
+                    <TableCell className="max-w-64 truncate font-mono text-[13px]" title={r.email ?? undefined}>
+                      {r.email ?? "-"}
                     </TableCell>
                     {isSales ? (
                       <>
@@ -278,9 +289,12 @@ export function SalesManager({
                       <span className="ml-2 text-[13px] text-muted-foreground">(Anda)</span>
                     ) : null}
                   </span>
+                  {r.email ? (
+                    <span className="truncate font-mono text-[13px] text-muted-foreground">{r.email}</span>
+                  ) : null}
                   {isSales ? (
                     <span className="text-[13px] text-muted-foreground">
-                      <span className="font-mono tabular-nums">{r.sales_agent_code}</span>
+                      <span className="font-mono tabular-nums">{r.sales_agent_code ?? "Tanpa kode"}</span>
                       {r.area_name ? ` · ${r.area_name}` : null}
                     </span>
                   ) : null}
@@ -313,6 +327,7 @@ export function SalesManager({
         prefill={prefill}
       />
       <CreateAdminDialog open={dialog?.type === "create-admin"} onClose={close} />
+      <TeamImportDialog open={dialog?.type === "import"} onClose={close} areas={areas} accounts={rows} />
       {dialog?.type === "edit" ? (
         <EditSalesDialog row={dialog.row} onClose={close} areas={areas} asms={asms} />
       ) : null}

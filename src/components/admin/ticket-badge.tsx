@@ -42,3 +42,25 @@ export async function PickupPendingBadge() {
     </span>
   )
 }
+
+const countWaitingAgents = cache(async () => {
+  const supabase = await createClient()
+  const { count } = await supabase
+    .from("agent_recruits")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "calon")
+  return count ?? 0
+})
+
+// Jumlah calon agen yang menunggu verifikasi di menu Agen. Membaca sesi: render di dalam <Suspense>.
+export async function AgentWaitingBadge() {
+  const n = await countWaitingAgents()
+  if (n === 0) return null
+  return (
+    <span className="ml-auto inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-warning px-2 text-[13px] font-medium text-warning-foreground tabular-nums">
+      <span className="sr-only">, </span>
+      {n > 99 ? "99+" : n}
+      <span className="sr-only"> menunggu verifikasi</span>
+    </span>
+  )
+}

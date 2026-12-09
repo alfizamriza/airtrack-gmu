@@ -16,7 +16,40 @@ const optionalCode = (label: string) =>
     .refine((v) => v === "" || /^\d{3,20}$/.test(v), `${label} berupa angka.`)
 const optionalText = (max = 100) => z.string().trim().max(max, "Terlalu panjang.")
 
-export const areaSchema = z.object({ id, name: text("Nama area") })
+// Titik pusat area (desimal, titik sebagai pemisah): dipakai lingkaran "belum ada GPS" di peta
+const coord = (label: string, min: number, max: number) =>
+  z
+    .string()
+    .trim()
+    .transform((v) => v.replace(",", "."))
+    .refine(
+      (v) => v === "" || (/^-?\d{1,3}(\.\d+)?$/.test(v) && Number(v) >= min && Number(v) <= max),
+      `${label} tidak valid.`
+    )
+
+export const areaSchema = z
+  .object({
+    id,
+    name: text("Nama area"),
+    center_lat: coord("Latitude", -90, 90).optional().default(""),
+    center_lng: coord("Longitude", -180, 180).optional().default(""),
+  })
+  .superRefine((v, ctx) => {
+    if ((v.center_lat === "") !== (v.center_lng === "")) {
+      ctx.addIssue({
+        code: "custom",
+        path: [v.center_lat === "" ? "center_lat" : "center_lng"],
+        message: "Isi latitude dan longitude, atau kosongkan keduanya.",
+      })
+    }
+  })
+
+// Pemetaan kolom City laporan MyRepublic ke area (pelanggan lama)
+export const cityMapSchema = z.object({
+  id,
+  city_name: z.string().trim().min(2, "Tulis nama city seperti di laporan.").max(100, "Nama city terlalu panjang."),
+  area_id: z.coerce.number({ error: "Pilih area." }).int().positive("Pilih area."),
+})
 
 export const asmSchema = z.object({
   id,
@@ -99,6 +132,7 @@ export const settingSchema = z
   })
 
 export type AreaInput = z.input<typeof areaSchema>
+export type CityMapInput = z.input<typeof cityMapSchema>
 export type AsmInput = z.input<typeof asmSchema>
 export type MaterialInput = z.input<typeof materialSchema>
 export type PlanInput = z.input<typeof planSchema>

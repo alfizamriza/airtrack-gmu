@@ -1,4 +1,4 @@
-import { CalendarClock, CheckCircle2, Handshake, Percent, Target, UserRound } from "lucide-react"
+import { CalendarCheck, Handshake, Percent, Sigma, Target, UserRound } from "lucide-react"
 import { cn } from "cn"
 import { formatNumber } from "@/lib/format"
 import {
@@ -9,6 +9,7 @@ import {
   metrics,
   progress,
   sumCounts,
+  type PerfCounts,
   type PerfReport,
 } from "@/lib/performance"
 import { Badge } from "@/components/ui/badge"
@@ -48,34 +49,77 @@ function StatCard({
 const th = "h-10 px-3 text-left align-middle text-[13px] font-medium whitespace-nowrap text-muted-foreground"
 const td = "h-12 px-3 align-middle whitespace-nowrap tabular-nums print:h-7"
 
+function AreaCells({ c, wd, monthProgress }: { c: PerfCounts; wd: number; monthProgress: number }) {
+  const m = metrics(c, wd)
+  return (
+    <>
+      <td className={cn(td, "text-right")}>{formatNumber(c.target_days)}</td>
+      <td className={cn(td, "text-right")}>{formatNumber(c.achieved_days)}</td>
+      <td className={cn(td, "text-right")}>
+        <PctCell pct={m.pct} monthProgress={monthProgress} />
+      </td>
+      <td className={cn(td, "text-right")}>{formatGap(m.gap)}</td>
+      <td className={cn(td, "text-right")}>{formatNumber(c.act)}</td>
+      <td className={cn(td, "text-right")}>{formatNumber(c.agen)}</td>
+      <td className={cn(td, "text-right")}>{formatNumber(m.total)}</td>
+      <td className={cn(td, "text-right")}>{formatDec(m.avg)}</td>
+      <td className={cn(td, "text-right")}>{c.stock > 0 ? formatNumber(c.stock) : "-"}</td>
+    </>
+  )
+}
+
 // Laporan "Dashboard Monitoring Tim MORA": dipakai halaman admin dan link publik /r/<token>
 export function PerformanceReport({ report, admin }: { report: PerfReport; admin: boolean }) {
   const wd = report.working_days
   const el = report.elapsed_days
   const monthProgress = progress(report)
   const total = sumCounts(report.areas)
-  const tm = metrics(total, wd, el)
+  const tm = metrics(total, wd)
 
   return (
     <div className="flex flex-col gap-4 md:gap-6 print:gap-3">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 print:grid-cols-6 print:gap-2">
-        <StatCard label="Target" icon={Target} value={formatNumber(total.target)} caption="Jumlah target semua sales" />
         <StatCard
-          label="Tercapai"
-          icon={CheckCircle2}
-          value={formatNumber(tm.total)}
-          caption={total.not_input > 0 ? `${formatNumber(total.not_input)} belum diinput sales` : "Semua sudah diinput sales"}
+          label="Target (hari)"
+          icon={Target}
+          value={formatNumber(total.target_days)}
+          caption={`${formatNumber(wd)} hari dihitung × sales bertarget`}
         />
-        <StatCard label="Capaian" icon={Percent} value={formatPct(tm.pct)} caption={`Gap ${formatGap(tm.gap)}`}>
+        <StatCard
+          label="Hari tercapai"
+          icon={CalendarCheck}
+          value={formatNumber(total.achieved_days)}
+          caption={`Gap ${formatGap(tm.gap)} hari`}
+        />
+        <StatCard
+          label="Capaian"
+          icon={Percent}
+          value={formatPct(tm.pct)}
+          caption={`${formatNumber(el)} dari ${formatNumber(wd)} hari kerja sudah lewat (${formatPct(monthProgress)})`}
+        >
           {isBehind(tm.pct, monthProgress) ? <Badge variant="warning">Di bawah progres bulan</Badge> : null}
         </StatCard>
-        <StatCard label="ACT" icon={UserRound} value={formatNumber(total.act)} caption="Dijual langsung oleh sales" />
-        <StatCard label="AGEN" icon={Handshake} value={formatNumber(total.agen)} caption="Lewat agen/mitra" />
         <StatCard
-          label="Progres bulan"
-          icon={CalendarClock}
-          value={formatPct(monthProgress)}
-          caption={`${formatNumber(el)} dari ${formatNumber(wd)} hari kerja`}
+          label="Total pencapaian"
+          icon={Sigma}
+          value={formatNumber(tm.total)}
+          caption={`ACT + AGEN · rata-rata ${formatDec(tm.avg)}/hari`}
+        />
+        <StatCard
+          label="Total ACT"
+          icon={UserRound}
+          value={formatNumber(total.act)}
+          caption={
+            total.not_input > 0
+              ? `${formatNumber(total.not_input)} belum diinput sales`
+              : "Pelanggan aktif menurut tanggal aktivasi"
+          }
+        />
+        <StatCard
+          label="Total AGEN"
+          icon={Handshake}
+          value={formatNumber(total.agen)}
+          caption="Agen baru terverifikasi"
         />
       </div>
 
@@ -88,88 +132,66 @@ export function PerformanceReport({ report, admin }: { report: PerfReport; admin
             <thead className="border-b border-border">
               <tr>
                 <th className={th}>Area</th>
-                <th className={cn(th, "text-right")}>Target</th>
-                <th className={cn(th, "text-right")}>Tercapai</th>
+                <th className={cn(th, "text-right")}>Target (hari)</th>
+                <th className={cn(th, "text-right")}>Hari tercapai</th>
                 <th className={cn(th, "text-right")}>Capaian</th>
-                <th className={cn(th, "text-right")}>Gap</th>
-                <th className={cn(th, "text-right")}>ACT</th>
-                <th className={cn(th, "text-right")}>AGEN</th>
-                <th className={cn(th, "text-right")}>Rata-rata/hari berjalan</th>
-                <th className={cn(th, "text-right")}>Rata-rata/hari kerja</th>
+                <th className={cn(th, "text-right")}>Gap (hari)</th>
+                <th className={cn(th, "text-right")}>Total ACT</th>
+                <th className={cn(th, "text-right")}>Total AGEN</th>
+                <th className={cn(th, "text-right")}>Total pencapaian</th>
+                <th className={cn(th, "text-right")}>Rata-rata/hari</th>
                 <th className={cn(th, "text-right")}>Stock tim</th>
               </tr>
             </thead>
             <tbody>
-              {report.areas.map((a) => {
-                const m = metrics(a, wd, el)
-                return (
-                  <tr key={a.area_id ?? "none"} className="border-b border-border last:border-0">
-                    <td className={cn(td, "font-medium text-ink")}>{a.name}</td>
-                    <td className={cn(td, "text-right")}>{formatNumber(a.target)}</td>
-                    <td className={cn(td, "text-right")}>{formatNumber(m.total)}</td>
-                    <td className={cn(td, "text-right")}>
-                      <PctCell pct={m.pct} monthProgress={monthProgress} />
-                    </td>
-                    <td className={cn(td, "text-right")}>{formatGap(m.gap)}</td>
-                    <td className={cn(td, "text-right")}>{formatNumber(a.act)}</td>
-                    <td className={cn(td, "text-right")}>{formatNumber(a.agen)}</td>
-                    <td className={cn(td, "text-right")}>{formatDec(m.avgElapsed)}</td>
-                    <td className={cn(td, "text-right")}>{formatDec(m.avgMonth)}</td>
-                    <td className={cn(td, "text-right")}>{a.stock > 0 ? formatNumber(a.stock) : "-"}</td>
-                  </tr>
-                )
-              })}
+              {report.areas.map((a) => (
+                <tr key={a.area_id ?? "none"} className="border-b border-border last:border-0">
+                  <td className={cn(td, "font-medium text-ink")}>{a.name}</td>
+                  <AreaCells c={a} wd={wd} monthProgress={monthProgress} />
+                </tr>
+              ))}
             </tbody>
             <tfoot className="border-t-2 border-border bg-tint font-semibold text-ink">
               <tr>
                 <td className={td}>TOTAL GMU</td>
-                <td className={cn(td, "text-right")}>{formatNumber(total.target)}</td>
-                <td className={cn(td, "text-right")}>{formatNumber(tm.total)}</td>
-                <td className={cn(td, "text-right")}>
-                  <PctCell pct={tm.pct} monthProgress={monthProgress} />
-                </td>
-                <td className={cn(td, "text-right")}>{formatGap(tm.gap)}</td>
-                <td className={cn(td, "text-right")}>{formatNumber(total.act)}</td>
-                <td className={cn(td, "text-right")}>{formatNumber(total.agen)}</td>
-                <td className={cn(td, "text-right")}>{formatDec(tm.avgElapsed)}</td>
-                <td className={cn(td, "text-right")}>{formatDec(tm.avgMonth)}</td>
-                <td className={cn(td, "text-right")}>
-                  {formatNumber(report.areas.reduce((n, a) => n + a.stock, 0))}
-                </td>
+                <AreaCells c={total} wd={wd} monthProgress={monthProgress} />
               </tr>
             </tfoot>
           </table>
         </div>
 
         <ul className="flex flex-col gap-3 md:hidden print:hidden">
-          {[...report.areas.map((a) => ({ key: String(a.area_id ?? "none"), name: a.name, c: a, stock: a.stock })),
-            { key: "total", name: "TOTAL GMU", c: total, stock: report.areas.reduce((n, a) => n + a.stock, 0) }].map(
-            ({ key, name, c, stock }) => {
-              const m = metrics(c, wd, el)
-              return (
-                <li
-                  key={key}
-                  className={cn(
-                    "flex flex-col gap-3 rounded-3xl border border-border p-5",
-                    key === "total" ? "bg-tint" : "bg-card"
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-ink">{name}</span>
-                    <PctCell pct={m.pct} monthProgress={monthProgress} />
-                  </div>
-                  <dl className="grid grid-cols-3 gap-2 text-sm">
-                    <MiniStat label="Tercapai" value={`${formatNumber(m.total)}/${formatNumber(c.target)}`} />
-                    <MiniStat label="ACT · AGEN" value={`${formatNumber(c.act)} · ${formatNumber(c.agen)}`} />
-                    <MiniStat label="Stock" value={stock > 0 ? formatNumber(stock) : "-"} />
-                    <MiniStat label="Gap" value={formatGap(m.gap)} />
-                    <MiniStat label="Rata²/hari jalan" value={formatDec(m.avgElapsed)} />
-                    <MiniStat label="Rata²/hari kerja" value={formatDec(m.avgMonth)} />
-                  </dl>
-                </li>
-              )
-            }
-          )}
+          {[
+            ...report.areas.map((a) => ({ key: String(a.area_id ?? "none"), name: a.name, c: a as PerfCounts })),
+            { key: "total", name: "TOTAL GMU", c: total },
+          ].map(({ key, name, c }) => {
+            const m = metrics(c, wd)
+            return (
+              <li
+                key={key}
+                className={cn(
+                  "flex flex-col gap-3 rounded-3xl border border-border p-5",
+                  key === "total" ? "bg-tint" : "bg-card"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-ink">{name}</span>
+                  <PctCell pct={m.pct} monthProgress={monthProgress} />
+                </div>
+                <dl className="grid grid-cols-3 gap-2 text-sm">
+                  <MiniStat
+                    label="Hari tercapai"
+                    value={`${formatNumber(c.achieved_days)}/${formatNumber(c.target_days)}`}
+                  />
+                  <MiniStat label="ACT · AGEN" value={`${formatNumber(c.act)} · ${formatNumber(c.agen)}`} />
+                  <MiniStat label="Stock" value={c.stock > 0 ? formatNumber(c.stock) : "-"} />
+                  <MiniStat label="Gap (hari)" value={formatGap(m.gap)} />
+                  <MiniStat label="Total" value={formatNumber(m.total)} />
+                  <MiniStat label="Rata²/hari" value={formatDec(m.avg)} />
+                </dl>
+              </li>
+            )
+          })}
         </ul>
       </section>
 
@@ -177,16 +199,18 @@ export function PerformanceReport({ report, admin }: { report: PerfReport; admin
         <h2 id="perf-sales" className="text-lg font-semibold tracking-tight text-ink">
           02 Performa sales
         </h2>
-        <SalesTable sales={report.sales} workingDays={wd} elapsedDays={el} monthProgress={monthProgress} admin={admin} />
+        <SalesTable sales={report.sales} workingDays={wd} monthProgress={monthProgress} admin={admin} />
       </section>
 
       <p className="text-[13px] text-muted-foreground">
-        Tercapai = langganan dengan tanggal aktivasi di bulan ini menurut laporan MyRepublic. Badge kuning = capaian di
-        bawah progres bulan ({formatPct(monthProgress)}). Rata-rata/hari berjalan = tercapai ÷ hari kerja yang sudah
-        lewat; rata-rata/hari kerja = tercapai ÷ {formatNumber(wd)} hari kerja. Stock tim = modem yang sedang dibawa
-        sales di area itu.
+        Target (hari) = {formatNumber(wd)} hari dihitung untuk setiap sales yang punya target per hari (default 1). Hari
+        tercapai = hari Senin–Jumat dengan ACT + AGEN mencapai target per hari. Capaian = hari tercapai ÷ target (hari);
+        badge kuning = di bawah progres bulan ({formatPct(monthProgress)}). ACT = pelanggan dengan tanggal aktivasi
+        MyRepublic di hari itu, dihitung untuk sales yang menginput penjualan di aplikasi. AGEN = agen baru yang
+        diverifikasi admin di hari itu. Rata-rata/hari = total pencapaian ÷ {formatNumber(wd)} hari dihitung. Stock tim
+        = modem yang sedang dibawa sales.
         {total.not_input > 0
-          ? ` ${formatNumber(total.not_input)} langganan belum diinput sales, dihitung sebagai ACT.`
+          ? ` ${formatNumber(total.not_input)} pelanggan belum diinput sales; dihitung untuk pemilik kode sales di laporan MyRepublic.`
           : null}
       </p>
     </div>

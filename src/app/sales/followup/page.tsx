@@ -3,6 +3,7 @@ import { Suspense } from "react"
 import { ClipboardList, PackageMinus } from "lucide-react"
 import { requireProfile } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
+import { joinAddress } from "@/lib/sale"
 import { formatDate, formatDateTime, todayWib } from "@/lib/format"
 import { WA_TEMPLATE_KEY, fillTemplate, waLink, waPhone } from "@/lib/followup"
 import { BrandMark } from "@/components/brand"
@@ -121,7 +122,7 @@ async function FollowupLoader({
             id: fs.id,
             name: fs.customer_name,
             phone: fs.customer_phone,
-            address: fs.village ? `${fs.address}, ${fs.village}` : fs.address,
+            address: joinAddress(fs.address, fs.village),
             plan: fs.plan?.name ?? null,
           }
         : null,
@@ -135,7 +136,7 @@ async function FollowupLoader({
     return {
       id: p.id,
       customerName: fs?.customer_name ?? "Pelanggan",
-      address: fs ? (fs.village ? `${fs.address}, ${fs.village}` : fs.address) : "-",
+      address: fs ? joinAddress(fs.address, fs.village) : "-",
       phone: fs?.customer_phone ?? null,
       telHref: fs?.customer_phone ? `tel:${fs.customer_phone.replace(/[^\d+]/g, "")}` : null,
       mapHref: fs?.lat != null && fs?.lng != null ? `https://www.google.com/maps?q=${fs.lat},${fs.lng}` : null,

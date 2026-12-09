@@ -7,7 +7,7 @@ import Link from "next/link"
 import L from "leaflet"
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet"
 import { MAP_STATUS_LABEL, type MapStatus } from "@/lib/customer"
-import type { MapPoint } from "./customer-map"
+import type { MapPoint, NoGpsGroup } from "@/lib/map-data"
 
 // Pusat bawaan kalau belum ada titik: Banda Aceh
 const DEFAULT_CENTER: [number, number] = [5.5483, 95.3238]
@@ -35,16 +35,26 @@ function dotIcon(status: MapStatus, ticket: boolean): L.DivIcon {
   return icon
 }
 
-function FitBounds({ points }: { points: MapPoint[] }) {
+// Lingkaran garis putus-putus berisi jumlah, label di bawahnya. Ukuran naik pelan mengikuti jumlah.
+function groupIcon(count: number): L.DivIcon {
+  const size = Math.min(64, 36 + Math.round(Math.sqrt(count) * 4))
+  const html = `<span class="flex flex-col items-center gap-1">
+    <span class="flex items-center justify-center rounded-full border-2 border-dashed border-primary-strong bg-card/90 text-[15px] font-semibold text-primary-strong shadow-md" style="width:${size}px;height:${size}px">${count}</span>
+    <span class="rounded-full bg-card/90 px-2 py-0.5 text-[12px] font-medium whitespace-nowrap text-ink shadow">${count} pelanggan belum ada GPS</span>
+  </span>`
+  return L.divIcon({ className: "", html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] })
+}
+
+function FitBounds({ coords }: { coords: [number, number][] }) {
   const map = useMap()
-  const key = points.map((p) => p.id).join(",")
+  const key = coords.map((c) => c.join(":")).join(",")
   React.useEffect(() => {
-    if (points.length === 0) return
-    if (points.length === 1) {
-      map.setView([points[0].lat, points[0].lng], 16)
+    if (coords.length === 0) return
+    if (coords.length === 1) {
+      map.setView(coords[0], 16)
       return
     }
-    map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [32, 32], maxZoom: 16 })
+    map.fitBounds(L.latLngBounds(coords), { padding: [32, 32], maxZoom: 16 })
     // Hanya saat kumpulan titik berubah (filter baru), bukan setiap render
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, map])
@@ -53,15 +63,22 @@ function FitBounds({ points }: { points: MapPoint[] }) {
 
 export default function CustomerMapLeaflet({
   points,
+  noGps,
   hrefBase,
   showSales,
   className,
 }: {
   points: MapPoint[]
+  noGps: NoGpsGroup[]
   hrefBase: string
   showSales: boolean
   className: string
 }) {
+  const placed = noGps.filter((g): g is NoGpsGroup & { center: [number, number] } => !!g.center)
+  const coords: [number, number][] = [
+    ...points.map((p): [number, number] => [p.lat, p.lng]),
+    ...placed.map((g) => g.center),
+  ]
   return (
     <div className={`isolate overflow-hidden rounded-3xl border border-border ${className}`}>
       <MapContainer center={DEFAULT_CENTER} zoom={12} className="h-full w-full">
@@ -94,7 +111,31 @@ export default function CustomerMapLeaflet({
             </Popup>
           </Marker>
         ))}
-        <FitBounds points={points} />
+        {placed.map((g) => (
+          <Marker key={`nogps-${g.key}`} position={g.center} icon={groupIcon(g.customers.length)}>
+            <Popup>
+              <div className="flex max-h-72 min-w-56 flex-col gap-1 overflow-y-auto font-sans text-sm text-ink">
+                <span className="text-[15px] font-semibold">{g.areaName}</span>
+                <span className="text-[13px] text-muted-foreground">
+                  {g.customers.length} pelanggan belum ada GPS. Titik ini pusat area, bukan lokasi rumah.
+                </span>
+                <ul className="mt-1 flex flex-col gap-1">
+                  {g.customers.map((c) => (
+                    <li key={c.id} className="flex flex-col">
+                      <Link href={`${hrefBase}/${c.id}`} className="font-medium text-primary-strong underline">
+                        {c.name}
+                      </Link>
+                      <span className="font-mono text-[12px] text-muted-foreground">
+                        {c.sn} · {MAP_STATUS_LABEL[c.status]}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Popup>
+          </Marker>
+        ))}
+        <FitBounds coords={coords} />
       </MapContainer>
     </div>
   )

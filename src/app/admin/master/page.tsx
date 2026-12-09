@@ -12,8 +12,9 @@ async function MasterContent() {
   await requireProfile("admin")
   const supabase = await createClient()
 
-  const [areas, asms, materials, plans, settings] = await Promise.all([
-    supabase.from("areas").select("id, name").order("sort_order").order("name"),
+  const [areas, cityMaps, asms, materials, plans, settings] = await Promise.all([
+    supabase.from("areas").select("id, name, center_lat, center_lng").order("sort_order").order("name"),
+    supabase.from("city_area_map").select("id, city_name, area_id, area:areas(name)").order("city_name"),
     supabase.from("asms").select("id, asm_code, asm_name, bsm_code, bsm_name").order("asm_name"),
     supabase.from("materials").select("id, material_code, name").order("name"),
     supabase
@@ -24,7 +25,7 @@ async function MasterContent() {
     supabase.from("app_settings").select("key, value, description").order("key"),
   ])
 
-  const failed = [areas, asms, materials, plans, settings].some((r) => r.error)
+  const failed = [areas, cityMaps, asms, materials, plans, settings].some((r) => r.error)
   if (failed) {
     return (
       <p role="alert" className="rounded-3xl bg-danger p-5 text-danger-foreground">
@@ -37,6 +38,7 @@ async function MasterContent() {
     <MasterManager
       data={{
         areas: areas.data ?? [],
+        cityMaps: cityMaps.data ?? [],
         asms: asms.data ?? [],
         materials: materials.data ?? [],
         plans: plans.data ?? [],
@@ -51,7 +53,7 @@ export default function MasterPage() {
     <>
       <PageHeader
         title="Master data"
-        description="Area, ASM/BSM, material, paket, dan pengaturan. Data tidak dihapus, cukup diubah atau dinonaktifkan."
+        description="Area, pemetaan city, ASM/BSM, material, paket, dan pengaturan. Data tidak dihapus, cukup diubah atau dinonaktifkan."
       />
       <Suspense
         fallback={

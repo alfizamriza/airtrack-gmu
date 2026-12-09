@@ -218,15 +218,19 @@ async function TicketDetail({ params }: { params: Promise<{ id: string }> }) {
           <dl className="grid gap-3">
             <Row label="Nama">{fs.customer_name}</Row>
             <Row label="HP/WA">
-              <a
-                href={`tel:${fs.customer_phone}`}
-                className="font-mono text-primary-strong tabular-nums hover:underline"
-              >
-                {fs.customer_phone}
-              </a>
+              {fs.customer_phone ? (
+                <a
+                  href={`tel:${fs.customer_phone}`}
+                  className="font-mono text-primary-strong tabular-nums hover:underline"
+                >
+                  {fs.customer_phone}
+                </a>
+              ) : (
+                "-"
+              )}
             </Row>
             <Row label="Alamat">
-              {fs.address}
+              {fs.address ?? "-"}
               {fs.village ? `, ${fs.village}` : ""}
               {fs.area ? <span className="block text-[13px] text-muted-foreground">{fs.area.name}</span> : null}
             </Row>

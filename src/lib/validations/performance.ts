@@ -1,9 +1,10 @@
 import { z } from "zod"
 import { periodField } from "@/lib/validations/report"
 
-export const TARGET_MAX = 10000
+// Target per hari (ACT + AGEN). Batas sama dengan constraint sales_targets_target_check.
+export const TARGET_MAX = 100
 
-// Pengaturan periode laporan performa: hari kerja + target per sales
+// Pengaturan periode laporan performa: hari kerja + target per hari per sales
 export const periodSettingsSchema = z.object({
   period: periodField,
   // null = kembali ke default Senin–Jumat
@@ -12,8 +13,13 @@ export const periodSettingsSchema = z.object({
     .array(
       z.object({
         sales_id: z.guid(),
-        // null = hapus target (dihitung 0)
-        target: z.number().int().min(0, "Target tidak boleh negatif.").max(TARGET_MAX, `Target maksimal ${TARGET_MAX}.`).nullable(),
+        // null = hapus baris target (sales aktif dihitung 1 per hari); 0 = tidak ditarget
+        target: z
+          .number()
+          .int()
+          .min(0, "Target tidak boleh negatif.")
+          .max(TARGET_MAX, `Target maksimal ${TARGET_MAX}.`)
+          .nullable(),
       })
     )
     .max(500),

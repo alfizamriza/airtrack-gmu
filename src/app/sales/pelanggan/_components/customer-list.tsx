@@ -6,6 +6,7 @@ import { Search, Users } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import {
+  INCOMPLETE_LABEL,
   MATCH_STATUS_LABEL,
   MATCH_STATUS_VARIANT,
   OWNERSHIP_LABEL,
@@ -22,6 +23,7 @@ export type CustomerItem = {
   ownership: OwnershipType
   installedAt: string // DD/MM/YYYY
   match: MatchStatus
+  incomplete: boolean // pelanggan lama yang belum dilengkapi
 }
 
 // F-55: pelanggan yang dipasang sales ini (hanya baca)
@@ -88,6 +90,11 @@ export function CustomerList({ items }: { items: CustomerItem[] }) {
                     {MATCH_STATUS_LABEL[c.match]}
                   </Badge>
                 </div>
+                {c.incomplete ? (
+                  <Badge variant="warning" className="w-fit">
+                    {INCOMPLETE_LABEL}
+                  </Badge>
+                ) : null}
                 <p className="text-sm text-muted-foreground">{c.address}</p>
                 <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
                   <div className="flex flex-col">

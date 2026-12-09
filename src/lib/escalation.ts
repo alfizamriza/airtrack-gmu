@@ -9,7 +9,7 @@ export type EscalationData = {
   msisdn: string | null
   lat: number | null
   lng: number | null
-  address: string
+  address: string | null
   village: string | null
   areaName: string | null
   category: TicketCategory
@@ -119,7 +119,7 @@ type TicketPart = {
 }
 type SalePart = {
   customer_name: string
-  address: string
+  address: string | null
   village: string | null
   lat: number | null
   lng: number | null

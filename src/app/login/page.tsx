@@ -38,7 +38,7 @@ export default function LoginPage() {
       <BackgroundArcs className="-z-10" />
 
       <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-4 py-6 md:px-8 md:py-10">
-        <BrandMark />
+        <BrandMark className="h-8 md:h-10" />
 
         <div className="grid flex-1 items-center gap-8 py-6 md:grid-cols-2 md:gap-12 md:py-10">
           {/* Gambar: kecil di atas pada HP, kolom kanan pada desktop */}
