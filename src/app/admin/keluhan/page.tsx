@@ -98,7 +98,7 @@ async function TicketTable({ searchParams }: { searchParams: Promise<SearchParam
   let query = supabase
     .from("tickets")
     .select(
-      `id, status, created_at, resolved_at, reopen_count, ${ESCALATION_TICKET_COLUMNS}, field_sale:field_sales!inner(id, sales_id, area_id, ${ESCALATION_SALE_COLUMNS})` as const,
+      `id, status, created_at, resolved_at, reopen_count, reported_by_customer, ${ESCALATION_TICKET_COLUMNS}, field_sale:field_sales!inner(id, sales_id, area_id, ${ESCALATION_SALE_COLUMNS})` as const,
       { count: "exact" }
     )
     .order("created_at", { ascending: openOnly })
@@ -214,6 +214,7 @@ async function TicketTable({ searchParams }: { searchParams: Promise<SearchParam
                     <TableCell>
                       <span className="flex flex-wrap items-center gap-1.5">
                         <Badge variant={TICKET_STATUS_VARIANT[t.status]}>{TICKET_STATUS_LABEL[t.status]}</Badge>
+                        {t.reported_by_customer ? <Badge variant="tint">Dari pelanggan</Badge> : null}
                         {t.reopen_count > 0 ? (
                           <span className="text-[13px] text-muted-foreground tabular-nums">
                             dibuka lagi {t.reopen_count}×
@@ -252,6 +253,7 @@ async function TicketTable({ searchParams }: { searchParams: Promise<SearchParam
                     <span className="flex flex-wrap gap-1.5">
                       <Badge variant={TICKET_STATUS_VARIANT[t.status]}>{TICKET_STATUS_LABEL[t.status]}</Badge>
                       <Badge variant="neutral">{TICKET_CATEGORY_LABEL[t.category]}</Badge>
+                      {t.reported_by_customer ? <Badge variant="tint">Dari pelanggan</Badge> : null}
                     </span>
                     <span className="text-[13px] text-muted-foreground">
                       {(t.field_sale.sales_id && nameById.get(t.field_sale.sales_id)) ?? "-"} ·{" "}

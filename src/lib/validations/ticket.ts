@@ -2,6 +2,7 @@ import { z } from "zod"
 import { PHOTO_PATH_PATTERN } from "@/lib/validations/device"
 import { snField } from "@/lib/validations/po"
 import { CPE_LIGHTS } from "@/lib/customer"
+import { normalizePhone } from "@/lib/validations/sale"
 
 const id = z.number().int().positive()
 const CATEGORIES = ["wifi_tidak_konek", "sinyal_lemah", "lambat", "modem_rusak", "lainnya"] as const
@@ -51,8 +52,11 @@ export const createTicketSchema = z.object({
   webgui_photo_path: optionalPhoto,
 })
 
-// Dari sales: screenshot speedtest wajib untuk keluhan lambat
-export const salesTicketSchema = createTicketSchema.superRefine((v, ctx) => {
+// Screenshot speedtest wajib untuk keluhan lambat (sales dan pelanggan)
+function requireSpeedtestForSlow(
+  v: { category: (typeof CATEGORIES)[number]; speedtest_photo_path: string },
+  ctx: z.RefinementCtx
+) {
   if (v.category === "lambat" && !v.speedtest_photo_path) {
     ctx.addIssue({
       code: "custom",
@@ -60,7 +64,26 @@ export const salesTicketSchema = createTicketSchema.superRefine((v, ctx) => {
       message: "Screenshot speedtest wajib untuk keluhan lambat.",
     })
   }
-})
+}
+
+export const salesTicketSchema = createTicketSchema.superRefine(requireSpeedtestForSlow)
+
+// Dari pelanggan (/lapor): pelanggan dikenali lewat SN modem, bukan id penjualan
+export const customerTicketSchema = createTicketSchema
+  .omit({ field_sale_id: true })
+  .extend({
+    sn: snField,
+    reporter_name: z.string().trim().min(2, "Tulis nama Anda.").max(100, "Nama terlalu panjang."),
+    reporter_phone: z
+      .string()
+      .transform(normalizePhone)
+      .refine((v) => /^08\d{8,12}$/.test(v), "Nomor HP/WA tidak valid. Contoh: 081234567890."),
+    // Jebakan bot: kolom tersembunyi harus kosong
+    website: z.string().max(0).optional().default(""),
+  })
+  .superRefine(requireSpeedtestForSlow)
+
+export const customerLookupSchema = z.object({ sn: snField })
 
 // F-42: admin mengubah status. Selesai hanya lewat konfirmasi pelanggan.
 export const ticketStatusSchema = z.object({
@@ -87,6 +110,7 @@ export const swapDeviceSchema = z.object({
 })
 
 export type CreateTicketInput = z.input<typeof createTicketSchema>
+export type CustomerTicketInput = z.input<typeof customerTicketSchema>
 export type TicketStatusInput = z.input<typeof ticketStatusSchema>
 export type TicketConfirmInput = z.input<typeof ticketConfirmSchema>
 export type SwapDeviceInput = z.input<typeof swapDeviceSchema>

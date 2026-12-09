@@ -72,7 +72,7 @@ async function TicketDetail({ params }: { params: Promise<{ id: string }> }) {
   const { data: t } = await supabase
     .from("tickets")
     .select(
-      `id, status, photo_path, cpe_light_photo_path, speedtest_photo_path, webgui_photo_path, admin_note, reopen_count, created_at, updated_at, resolved_at, ${ESCALATION_TICKET_COLUMNS}, creator:profiles!tickets_created_by_fkey(full_name, role), ticket_device:devices!tickets_device_id_fkey(serial_number), field_sale:field_sales!tickets_field_sale_id_fkey(id, customer_phone, sale_status, ${ESCALATION_SALE_COLUMNS}, sales:profiles!field_sales_sales_id_fkey(full_name))` as const
+      `id, status, photo_path, cpe_light_photo_path, speedtest_photo_path, webgui_photo_path, admin_note, reopen_count, reported_by_customer, reporter_name, reporter_phone, created_at, updated_at, resolved_at, ${ESCALATION_TICKET_COLUMNS}, creator:profiles!tickets_created_by_fkey(full_name, role), ticket_device:devices!tickets_device_id_fkey(serial_number), field_sale:field_sales!tickets_field_sale_id_fkey(id, customer_phone, sale_status, ${ESCALATION_SALE_COLUMNS}, sales:profiles!field_sales_sales_id_fkey(full_name))` as const
     )
     .eq("id", id)
     .maybeSingle()
@@ -166,7 +166,17 @@ async function TicketDetail({ params }: { params: Promise<{ id: string }> }) {
             <dl className="grid gap-3 sm:grid-cols-2">
               <Row label="Dibuat">
                 <span className="tabular-nums">{formatDateTime(t.created_at)}</span>
-                {t.creator ? (
+                {t.reported_by_customer ? (
+                  <span className="block text-[13px] text-muted-foreground">
+                    dilaporkan pelanggan: {t.reporter_name} ·{" "}
+                    <a
+                      href={`tel:${t.reporter_phone}`}
+                      className="font-mono text-primary-strong tabular-nums hover:underline"
+                    >
+                      {t.reporter_phone}
+                    </a>
+                  </span>
+                ) : t.creator ? (
                   <span className="block text-[13px] text-muted-foreground">
                     oleh {t.creator.full_name}
                     {t.creator.role === "admin" ? " (admin)" : ""}

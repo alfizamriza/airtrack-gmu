@@ -1420,7 +1420,7 @@ export type Database = {
           cpe_light_photo_path: string | null
           cpe_lights: string[]
           created_at: string
-          created_by: string
+          created_by: string | null
           description: string
           device_id: number | null
           field_sale_id: number
@@ -1437,6 +1437,9 @@ export type Database = {
           updated_at: string
           webgui_note: string | null
           webgui_photo_path: string | null
+          reported_by_customer: boolean
+          reporter_name: string | null
+          reporter_phone: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1446,7 +1449,7 @@ export type Database = {
           cpe_light_photo_path?: string | null
           cpe_lights?: string[]
           created_at?: string
-          created_by: string
+          created_by?: string | null
           description: string
           device_id?: number | null
           field_sale_id: number
@@ -1463,6 +1466,9 @@ export type Database = {
           updated_at?: string
           webgui_note?: string | null
           webgui_photo_path?: string | null
+          reported_by_customer?: boolean
+          reporter_name?: string | null
+          reporter_phone?: string | null
         }
         Update: {
           admin_note?: string | null
@@ -1471,7 +1477,7 @@ export type Database = {
           cpe_light_photo_path?: string | null
           cpe_lights?: string[]
           created_at?: string
-          created_by?: string
+          created_by?: string | null
           description?: string
           device_id?: number | null
           field_sale_id?: number
@@ -1488,6 +1494,9 @@ export type Database = {
           updated_at?: string
           webgui_note?: string | null
           webgui_photo_path?: string | null
+          reported_by_customer?: boolean
+          reporter_name?: string | null
+          reporter_phone?: string | null
         }
         Relationships: [
           {

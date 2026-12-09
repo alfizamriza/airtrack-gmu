@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css"
 import * as React from "react"
 import L from "leaflet"
 import { Circle, MapContainer, Marker, TileLayer, useMap } from "react-leaflet"
+import { useLiveMount } from "@/hooks/use-live-mount"
 
 // Penanda tanpa file gambar (ikon bawaan Leaflet tidak ikut ter-bundle). Warna dari token.
 const pinIcon = L.divIcon({
@@ -45,25 +46,28 @@ export default function LocationMap({
     [onMove]
   )
 
+  const live = useLiveMount()
   return (
     <div className="isolate h-64 overflow-hidden rounded-3xl border border-border">
-      <MapContainer center={[lat, lng]} zoom={17} scrollWheelZoom={false} className="h-full w-full">
-        <TileLayer
-          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          maxZoom={19}
-        />
-        {!manual && accuracy != null ? (
-          <Circle
-            center={[lat, lng]}
-            radius={accuracy}
-            pathOptions={{ className: "stroke-primary fill-primary/15", weight: 1 }}
+      {live ? (
+        <MapContainer center={[lat, lng]} zoom={17} scrollWheelZoom={false} className="h-full w-full">
+          <TileLayer
+            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            maxZoom={19}
           />
-        ) : null}
-        <Marker position={[lat, lng]} icon={pinIcon} draggable eventHandlers={eventHandlers} />
-        {/* Ikuti titik GPS baru; berhenti mengikuti setelah titik digeser manual */}
-        <FollowPoint lat={lat} lng={lng} follow={!manual} />
-      </MapContainer>
+          {!manual && accuracy != null ? (
+            <Circle
+              center={[lat, lng]}
+              radius={accuracy}
+              pathOptions={{ className: "stroke-primary fill-primary/15", weight: 1 }}
+            />
+          ) : null}
+          <Marker position={[lat, lng]} icon={pinIcon} draggable eventHandlers={eventHandlers} />
+          {/* Ikuti titik GPS baru; berhenti mengikuti setelah titik digeser manual */}
+          <FollowPoint lat={lat} lng={lng} follow={!manual} />
+        </MapContainer>
+      ) : null}
     </div>
   )
 }

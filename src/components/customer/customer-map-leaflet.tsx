@@ -8,6 +8,7 @@ import L from "leaflet"
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet"
 import { MAP_STATUS_LABEL, type MapStatus } from "@/lib/customer"
 import type { MapPoint, NoGpsGroup } from "@/lib/map-data"
+import { useLiveMount } from "@/hooks/use-live-mount"
 
 // Pusat bawaan kalau belum ada titik: Banda Aceh
 const DEFAULT_CENTER: [number, number] = [5.5483, 95.3238]
@@ -74,6 +75,7 @@ export default function CustomerMapLeaflet({
   showSales: boolean
   className: string
 }) {
+  const live = useLiveMount()
   const placed = noGps.filter((g): g is NoGpsGroup & { center: [number, number] } => !!g.center)
   const coords: [number, number][] = [
     ...points.map((p): [number, number] => [p.lat, p.lng]),
@@ -81,62 +83,64 @@ export default function CustomerMapLeaflet({
   ]
   return (
     <div className={`isolate overflow-hidden rounded-3xl border border-border ${className}`}>
-      <MapContainer center={DEFAULT_CENTER} zoom={12} className="h-full w-full">
-        <TileLayer
-          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          maxZoom={19}
-        />
-        {points.map((p) => (
-          <Marker key={p.id} position={[p.lat, p.lng]} icon={dotIcon(p.status, p.openTickets > 0)}>
-            <Popup>
-              <div className="flex min-w-48 flex-col gap-1 font-sans text-sm text-ink">
-                <span className="text-[15px] font-semibold">{p.name}</span>
-                <span>{MAP_STATUS_LABEL[p.status]}</span>
-                <span className="font-mono text-[13px]">SN {p.sn}</span>
-                {p.area || (showSales && p.sales) ? (
+      {live ? (
+        <MapContainer center={DEFAULT_CENTER} zoom={12} className="h-full w-full">
+          <TileLayer
+            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            maxZoom={19}
+          />
+          {points.map((p) => (
+            <Marker key={p.id} position={[p.lat, p.lng]} icon={dotIcon(p.status, p.openTickets > 0)}>
+              <Popup>
+                <div className="flex min-w-48 flex-col gap-1 font-sans text-sm text-ink">
+                  <span className="text-[15px] font-semibold">{p.name}</span>
+                  <span>{MAP_STATUS_LABEL[p.status]}</span>
+                  <span className="font-mono text-[13px]">SN {p.sn}</span>
+                  {p.area || (showSales && p.sales) ? (
+                    <span className="text-[13px] text-muted-foreground">
+                      {[p.area, showSales ? p.sales : null].filter(Boolean).join(" · ")}
+                    </span>
+                  ) : null}
+                  {p.openTickets > 0 ? (
+                    <span className="text-[13px] font-medium text-danger-foreground">
+                      {p.openTickets} keluhan terbuka
+                    </span>
+                  ) : null}
+                  <Link href={`${hrefBase}/${p.id}`} className="mt-1 font-medium text-primary-strong underline">
+                    Lihat detail
+                  </Link>
+                </div>
+              </Popup>
+            </Marker>
+          ))}
+          {placed.map((g) => (
+            <Marker key={`nogps-${g.key}`} position={g.center} icon={groupIcon(g.customers.length)}>
+              <Popup>
+                <div className="flex max-h-72 min-w-56 flex-col gap-1 overflow-y-auto font-sans text-sm text-ink">
+                  <span className="text-[15px] font-semibold">{g.areaName}</span>
                   <span className="text-[13px] text-muted-foreground">
-                    {[p.area, showSales ? p.sales : null].filter(Boolean).join(" · ")}
+                    {g.customers.length} pelanggan belum ada GPS. Titik ini pusat area, bukan lokasi rumah.
                   </span>
-                ) : null}
-                {p.openTickets > 0 ? (
-                  <span className="text-[13px] font-medium text-danger-foreground">
-                    {p.openTickets} keluhan terbuka
-                  </span>
-                ) : null}
-                <Link href={`${hrefBase}/${p.id}`} className="mt-1 font-medium text-primary-strong underline">
-                  Lihat detail
-                </Link>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
-        {placed.map((g) => (
-          <Marker key={`nogps-${g.key}`} position={g.center} icon={groupIcon(g.customers.length)}>
-            <Popup>
-              <div className="flex max-h-72 min-w-56 flex-col gap-1 overflow-y-auto font-sans text-sm text-ink">
-                <span className="text-[15px] font-semibold">{g.areaName}</span>
-                <span className="text-[13px] text-muted-foreground">
-                  {g.customers.length} pelanggan belum ada GPS. Titik ini pusat area, bukan lokasi rumah.
-                </span>
-                <ul className="mt-1 flex flex-col gap-1">
-                  {g.customers.map((c) => (
-                    <li key={c.id} className="flex flex-col">
-                      <Link href={`${hrefBase}/${c.id}`} className="font-medium text-primary-strong underline">
-                        {c.name}
-                      </Link>
-                      <span className="font-mono text-[12px] text-muted-foreground">
-                        {c.sn} · {MAP_STATUS_LABEL[c.status]}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
-        <FitBounds coords={coords} />
-      </MapContainer>
+                  <ul className="mt-1 flex flex-col gap-1">
+                    {g.customers.map((c) => (
+                      <li key={c.id} className="flex flex-col">
+                        <Link href={`${hrefBase}/${c.id}`} className="font-medium text-primary-strong underline">
+                          {c.name}
+                        </Link>
+                        <span className="font-mono text-[12px] text-muted-foreground">
+                          {c.sn} · {MAP_STATUS_LABEL[c.status]}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Popup>
+            </Marker>
+          ))}
+          <FitBounds coords={coords} />
+        </MapContainer>
+      ) : null}
     </div>
   )
 }
