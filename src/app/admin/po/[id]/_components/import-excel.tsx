@@ -15,7 +15,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { SN_PATTERN, isValidImei, normalizeCode } from "@/lib/imei"
+import { SN_PATTERN, isValidImei, normalizeCode, normalizeSn } from "@/lib/imei"
 import { formatNumber } from "@/lib/format"
 import { importDevices, type ImportRowResult } from "../../actions"
 
@@ -64,7 +64,7 @@ async function parseFile(file: File): Promise<ParsedRow[]> {
   const rows: ParsedRow[] = []
   for (let i = start; i < table.length; i++) {
     const line = table[i] ?? []
-    const sn = normalizeCode(cellText(line[cols.sn]))
+    const sn = normalizeSn(cellText(line[cols.sn]))
     const imei = cols.imei >= 0 ? normalizeCode(cellText(line[cols.imei])) : ""
     if (!sn && !imei) continue
     rows.push({ row: i + 1, sn, imei })

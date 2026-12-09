@@ -1,10 +1,17 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { Search, Users } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
-import { MATCH_STATUS_LABEL, MATCH_STATUS_VARIANT, OWNERSHIP_LABEL, type MatchStatus, type OwnershipType } from "@/lib/sale"
+import {
+  MATCH_STATUS_LABEL,
+  MATCH_STATUS_VARIANT,
+  OWNERSHIP_LABEL,
+  type MatchStatus,
+  type OwnershipType,
+} from "@/lib/sale"
 
 export type CustomerItem = {
   id: number
@@ -37,7 +44,9 @@ export function CustomerList({ items }: { items: CustomerItem[] }) {
           <Users className="size-5" />
         </span>
         <p className="font-medium text-ink">Belum ada pelanggan</p>
-        <p className="text-sm text-muted-foreground">Pelanggan muncul di sini setelah Anda menjual modem lewat menu Jual.</p>
+        <p className="text-sm text-muted-foreground">
+          Pelanggan muncul di sini setelah Anda menjual modem lewat menu Jual.
+        </p>
       </div>
     )
   }
@@ -68,30 +77,35 @@ export function CustomerList({ items }: { items: CustomerItem[] }) {
       ) : (
         <ul className="flex flex-col gap-3">
           {shown.map((c) => (
-            <li key={c.id} className="flex flex-col gap-2 rounded-3xl border border-border bg-card p-4">
-              <div className="flex items-start justify-between gap-3">
-                <span className="min-w-0 font-medium text-ink">{c.name}</span>
-                <Badge variant={MATCH_STATUS_VARIANT[c.match]} className="shrink-0">
-                  {MATCH_STATUS_LABEL[c.match]}
-                </Badge>
-              </div>
-              <p className="text-sm text-muted-foreground">{c.address}</p>
-              <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
-                <div className="flex flex-col">
-                  <dt className="text-muted-foreground">SN</dt>
-                  <dd className="font-mono text-ink tabular-nums break-all">{c.sn}</dd>
+            <li key={c.id}>
+              <Link
+                href={`/sales/pelanggan/${c.id}`}
+                className="flex flex-col gap-2 rounded-3xl border border-border bg-card p-4 outline-none hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/30"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <span className="min-w-0 font-medium text-ink">{c.name}</span>
+                  <Badge variant={MATCH_STATUS_VARIANT[c.match]} className="shrink-0">
+                    {MATCH_STATUS_LABEL[c.match]}
+                  </Badge>
                 </div>
-                <div className="flex flex-col">
-                  <dt className="text-muted-foreground">Dipasang</dt>
-                  <dd className="text-ink tabular-nums">{c.installedAt}</dd>
-                </div>
-                <div className="col-span-2 flex flex-col">
-                  <dt className="text-muted-foreground">Paket</dt>
-                  <dd className="text-ink">
-                    {c.plan ?? "-"} · {OWNERSHIP_LABEL[c.ownership]}
-                  </dd>
-                </div>
-              </dl>
+                <p className="text-sm text-muted-foreground">{c.address}</p>
+                <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[13px]">
+                  <div className="flex flex-col">
+                    <dt className="text-muted-foreground">SN</dt>
+                    <dd className="font-mono text-ink tabular-nums break-all">{c.sn}</dd>
+                  </div>
+                  <div className="flex flex-col">
+                    <dt className="text-muted-foreground">Dipasang</dt>
+                    <dd className="text-ink tabular-nums">{c.installedAt}</dd>
+                  </div>
+                  <div className="col-span-2 flex flex-col">
+                    <dt className="text-muted-foreground">Paket</dt>
+                    <dd className="text-ink">
+                      {c.plan ?? "-"} · {OWNERSHIP_LABEL[c.ownership]}
+                    </dd>
+                  </div>
+                </dl>
+              </Link>
             </li>
           ))}
         </ul>

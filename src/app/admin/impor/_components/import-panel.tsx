@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Field, FormMessage } from "@/components/form/field"
+import { SelectField } from "@/components/form/select-field"
 import { formatNumber } from "@/lib/format"
 import { RECON_TYPE_LABEL, RECON_TYPES } from "@/lib/recon"
 import { IMPORT_CHUNK } from "@/lib/validations/report"
@@ -17,6 +18,8 @@ import {
   guessMonth,
   guessYear,
   parseReport,
+  rowWarnings,
+  sheetForMonth,
   type ParsedReport,
   type ReportRow,
 } from "@/lib/report-import"
@@ -26,6 +29,7 @@ const PREVIEW_CHUNK = 1000
 const MAX_ROWS = 20000
 
 type Preview = { existing: Set<string>; billed: Set<string> }
+type Sheet = { name: string; report: ParsedReport }
 type Phase = "idle" | "parsing" | "ready" | "saving" | "done"
 
 function Stat({ label, value, tone }: { label: string; value: number; tone?: "danger" | "muted" }) {
@@ -60,7 +64,9 @@ export function ImportPanel() {
   const inputRef = React.useRef<HTMLInputElement>(null)
   const [phase, setPhase] = React.useState<Phase>("idle")
   const [fileName, setFileName] = React.useState("")
-  const [report, setReport] = React.useState<ParsedReport | null>(null)
+  const [sheets, setSheets] = React.useState<Sheet[]>([])
+  const [sheetName, setSheetName] = React.useState("")
+  const report = sheets.find((s) => s.name === sheetName)?.report ?? null
   const [month, setMonth] = React.useState("") // YYYY-MM
   const [preview, setPreview] = React.useState<Preview | null>(null)
   const [previewing, setPreviewing] = React.useState(false)
@@ -77,6 +83,10 @@ export function ImportPanel() {
   const checked = rows.map((r) => ({ row: r, errors: rowErrors(r, periodMonth) }))
   const valid = checked.filter((c) => c.errors.length === 0).map((c) => c.row)
   const problems = checked.filter((c) => c.errors.length > 0)
+  const warned = month
+    ? valid.map((row) => ({ row, warnings: rowWarnings(row, month) })).filter((w) => w.warnings.length > 0)
+    : []
+  const swappedDates = rows.reduce((a, r) => a + r.swappedDates, 0)
   const updated = preview ? valid.filter((r) => preview.existing.has(r.sub.fab_no)).length : 0
   const billed = preview ? valid.filter((r) => preview.billed.has(r.sub.fab_no)).length : 0
   const headerOk = !!report && report.missing.length === 0
@@ -116,30 +126,70 @@ export function ImportPanel() {
     try {
       const XLSX = await import("xlsx")
       const wb = XLSX.read(await file.arrayBuffer(), { type: "array" })
-      const ws = wb.Sheets[wb.SheetNames[0]]
-      if (!ws) throw new Error("Sheet pertama kosong.")
-      const raw = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: null })
-      if (raw.length - 1 > MAX_ROWS) {
-        throw new Error(`File berisi lebih dari ${formatNumber(MAX_ROWS)} baris. Pecah per bulan atau per area.`)
+      // Satu file bisa berisi beberapa sheet bulanan: semua dibaca, satu dipilih
+      const list: Sheet[] = []
+      for (const name of wb.SheetNames) {
+        const raw = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, raw: true, defval: null })
+        const parsed = parseReport(raw)
+        if (parsed.rows.length > MAX_ROWS) {
+          throw new Error(
+            `Sheet ${name} berisi lebih dari ${formatNumber(MAX_ROWS)} baris. Pecah per bulan atau per area.`
+          )
+        }
+        list.push({ name, report: parsed })
       }
-      const parsed = parseReport(raw)
-      setReport(parsed)
-      // Bulan laporan: dari kolom month + tahun terbanyak di tanggal order/aktivasi
-      const m = guessMonth(parsed.rows)
-      const y = guessYear(parsed.rows)
-      const guessed = m && y ? `${y}-${String(m).padStart(2, "0")}` : month
-      setMonth(guessed)
-      setPhase("ready")
-      if (parsed.missing.length === 0) void runPreview(parsed.rows, guessed ? `${guessed}-01` : "")
+      const usable = list.filter((x) => x.report.rows.length > 0)
+      if (usable.length === 0) throw new Error("Tidak ada sheet yang berisi data.")
+      // Default: sheet yang namanya cocok dengan bulan dipilih, kalau tidak ada sheet terakhir yang berisi data
+      const byMonth = sheetForMonth(
+        usable.map((x) => x.name),
+        month ? Number(month.slice(5, 7)) : null
+      )
+      const chosen = usable.find((x) => x.name === byMonth) ?? usable[usable.length - 1]
+      setSheets(list)
+      selectSheet(chosen, month)
     } catch (err) {
-      setReport(null)
+      setSheets([])
+      setSheetName("")
       setPhase("idle")
-      setError(err instanceof Error ? `File gagal dibaca. ${err.message}` : "File gagal dibaca. Pastikan formatnya .xlsx.")
+      setError(
+        err instanceof Error ? `File gagal dibaca. ${err.message}` : "File gagal dibaca. Pastikan formatnya .xlsx."
+      )
     }
+  }
+
+  // Pilih sheet: bulan laporan ditebak dari kolom month + tahun terbanyak di tanggal order/aktivasi
+  function selectSheet(sheet: Sheet, fallbackMonth: string) {
+    setSheetName(sheet.name)
+    setPreview(null)
+    setBatchId(null)
+    const m = guessMonth(sheet.report.rows)
+    const y = guessYear(sheet.report.rows)
+    const guessed = m && y ? `${y}-${String(m).padStart(2, "0")}` : fallbackMonth
+    setMonth(guessed)
+    setPhase("ready")
+    if (sheet.report.missing.length === 0) void runPreview(sheet.report.rows, guessed ? `${guessed}-01` : "")
+  }
+
+  function onSheet(name: string) {
+    const sheet = sheets.find((s) => s.name === name)
+    if (sheet) selectSheet(sheet, month)
   }
 
   function onMonth(v: string) {
     setMonth(v)
+    // Pindah ke sheet bulan itu kalau ada
+    const match = sheetForMonth(
+      sheets.filter((s) => s.report.rows.length > 0).map((s) => s.name),
+      v ? Number(v.slice(5, 7)) : null
+    )
+    const sheet = match && match !== sheetName ? sheets.find((s) => s.name === match) : null
+    if (sheet) {
+      setSheetName(sheet.name)
+      setBatchId(null)
+      if (sheet.report.missing.length === 0) void runPreview(sheet.report.rows, v ? `${v}-01` : "")
+      return
+    }
     if (report && headerOk) void runPreview(report.rows, v ? `${v}-01` : "")
   }
 
@@ -190,7 +240,8 @@ export function ImportPanel() {
 
   function reset() {
     setPhase("idle")
-    setReport(null)
+    setSheets([])
+    setSheetName("")
     setPreview(null)
     setSummary(null)
     setBatchId(null)
@@ -203,7 +254,10 @@ export function ImportPanel() {
 
   return (
     <div className="flex flex-col gap-4 md:gap-6">
-      <section aria-label="Unggah laporan" className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 md:p-6">
+      <section
+        aria-label="Unggah laporan"
+        className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 md:p-6"
+      >
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px] md:items-end">
           <div className="flex flex-col gap-2">
             <span className="text-[13px] font-medium text-muted-foreground">File laporan MyRepublic (.xlsx)</span>
@@ -238,10 +292,34 @@ export function ImportPanel() {
           </Field>
         </div>
 
+        {sheets.length > 1 ? (
+          <Field
+            id="report-sheet"
+            label="Sheet"
+            hint="Otomatis pindah ke sheet yang namanya cocok dengan bulan laporan."
+          >
+            <SelectField
+              id="report-sheet"
+              name="sheet"
+              options={sheets.map((x) => ({
+                value: x.name,
+                label: `${x.name} · ${formatNumber(x.report.rows.length)} baris`,
+              }))}
+              value={sheetName}
+              onValueChange={onSheet}
+              disabled={saving}
+            />
+          </Field>
+        ) : null}
+
         {report && report.missing.length > 0 ? (
-          <div role="alert" className="flex flex-col gap-2 rounded-2xl bg-danger px-4 py-3 text-sm text-danger-foreground">
+          <div
+            role="alert"
+            className="flex flex-col gap-2 rounded-2xl bg-danger px-4 py-3 text-sm text-danger-foreground"
+          >
             <span className="flex items-center gap-2 font-medium">
-              <AlertTriangle className="size-4" /> {report.missing.length} kolom tidak ditemukan. File tidak bisa diimpor.
+              <AlertTriangle className="size-4" /> {report.missing.length} kolom tidak ditemukan. File tidak bisa
+              diimpor.
             </span>
             <span>{report.missing.join(", ")}</span>
             <span>Periksa baris judul kolom. Nama boleh beda huruf besar atau spasi, tapi harus kolom yang sama.</span>
@@ -255,7 +333,10 @@ export function ImportPanel() {
       </section>
 
       {report && headerOk && phase !== "done" ? (
-        <section aria-label="Pratinjau" className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 md:p-6">
+        <section
+          aria-label="Pratinjau"
+          className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 md:p-6"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold tracking-tight text-ink">Pratinjau</h2>
             {previewing ? (
@@ -272,9 +353,38 @@ export function ImportPanel() {
           </div>
           {billed > 0 && periodMonth ? (
             <p className="rounded-xl bg-warning px-3.5 py-2.5 text-sm text-warning-foreground">
-              Tagihan {MONTH_NAME_ID[periodMonth - 1]} untuk {formatNumber(billed)} FAB sudah ada dan akan ditimpa dengan
-              data file ini. Tidak ada data yang dobel.
+              Tagihan {MONTH_NAME_ID[periodMonth - 1]} untuk {formatNumber(billed)} FAB sudah ada dan akan ditimpa
+              dengan data file ini. Tidak ada data yang dobel.
             </p>
+          ) : null}
+
+          {swappedDates > 0 || (report?.skippedNoFab ?? 0) > 0 ? (
+            <p className="text-[13px] text-muted-foreground">
+              {swappedDates > 0
+                ? `${formatNumber(swappedDates)} sel tanggal Excel dibaca dengan hari dan bulan ditukar (Excel salah membaca d/m sebagai m/d). `
+                : ""}
+              {(report?.skippedNoFab ?? 0) > 0
+                ? `${formatNumber(report?.skippedNoFab ?? 0)} baris tanpa FAB No. dilewati.`
+                : ""}
+            </p>
+          ) : null}
+
+          {warned.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium text-ink">
+                Peringatan (tetap ikut disimpan)
+                {warned.length > 100 ? `, 100 pertama dari ${formatNumber(warned.length)}` : ""}
+              </h3>
+              <ul className="flex max-h-56 flex-col divide-y divide-border overflow-y-auto rounded-2xl border border-border">
+                {warned.slice(0, 100).map(({ row, warnings }) => (
+                  <li key={row.rowNo} className="flex gap-3 px-4 py-2.5 text-sm">
+                    <span className="w-16 shrink-0 text-muted-foreground tabular-nums">Baris {row.rowNo}</span>
+                    <span className="w-36 shrink-0 font-mono text-ink tabular-nums">{row.sub.fab_no}</span>
+                    <span className="text-warning-foreground">{warnings.join("; ")}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
 
           {problems.length > 0 ? (
@@ -344,8 +454,8 @@ export function ImportPanel() {
             <div className="flex flex-col gap-1">
               <h2 className="text-lg font-semibold tracking-tight text-ink">Impor selesai</h2>
               <p className="text-muted-foreground">
-                {formatNumber(valid.length)} baris dari {fileName} tersimpan. {formatNumber(summary.matched)} penjualan cocok
-                dan modemnya jadi Aktif.
+                {formatNumber(valid.length)} baris dari {fileName} tersimpan. {formatNumber(summary.matched)} penjualan
+                cocok dan modemnya jadi Aktif.
               </p>
             </div>
           </div>

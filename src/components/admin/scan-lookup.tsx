@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog"
 import { SnScanner, type ScanFlash } from "@/components/sn-scanner"
 import { feedbackError, feedbackSuccess } from "@/lib/feedback"
-import { normalizeCode } from "@/lib/imei"
+import { normalizeSn } from "@/lib/imei"
 
 // F-16: scan atau ketik SN/IMEI dari mana saja, lalu buka detail modem
 export function ScanLookup({ hero = false }: { hero?: boolean }) {
@@ -25,7 +25,7 @@ export function ScanLookup({ hero = false }: { hero?: boolean }) {
   const keyRef = React.useRef(0)
 
   function onCode(raw: string) {
-    const code = normalizeCode(raw)
+    const code = normalizeSn(raw)
     if (!/^[A-Za-z0-9-]{4,40}$/.test(code)) {
       feedbackError()
       setFlash({ key: ++keyRef.current, ok: false })

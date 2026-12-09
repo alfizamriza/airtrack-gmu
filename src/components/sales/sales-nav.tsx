@@ -3,20 +3,21 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { House, Router, ShoppingBag, Users } from "lucide-react"
+import { ClipboardList, House, Router, ShoppingBag, Users } from "lucide-react"
 import { cn } from "cn"
 
 const SALES_NAV = [
   { href: "/sales/beranda", label: "Beranda", icon: House },
   { href: "/sales/modem", label: "Modem", icon: Router },
   { href: "/sales/jual", label: "Jual", icon: ShoppingBag },
+  { href: "/sales/followup", label: "Follow-up", icon: ClipboardList },
   { href: "/sales/pelanggan", label: "Pelanggan", icon: Users },
 ] as const
 
 // Navigasi bawah: putih, item aktif = ikon dalam pill bg-primary text-white (DESIGN.md 5)
 function SalesNavList({ pathname }: { pathname: string | null }) {
   return (
-    <ul className="mx-auto grid max-w-md grid-cols-4">
+    <ul className="mx-auto grid max-w-md grid-cols-5">
       {SALES_NAV.map(({ href, label, icon: Icon }) => {
         const active = !!pathname && (pathname === href || pathname.startsWith(href + "/"))
         return (
@@ -28,7 +29,7 @@ function SalesNavList({ pathname }: { pathname: string | null }) {
             >
               <span
                 className={cn(
-                  "flex h-8 w-14 items-center justify-center rounded-full transition-colors",
+                  "flex h-8 w-12 items-center justify-center rounded-full transition-colors",
                   active ? "bg-primary text-primary-foreground" : "text-muted-foreground"
                 )}
               >

@@ -190,6 +190,7 @@ export type Database = {
           created_at: string
           device_id: number
           field_sale_id: number
+          hold_until: string | null
           id: number
           note: string | null
           photo_path: string | null
@@ -205,6 +206,7 @@ export type Database = {
           created_at?: string
           device_id: number
           field_sale_id: number
+          hold_until?: string | null
           id?: never
           note?: string | null
           photo_path?: string | null
@@ -219,6 +221,7 @@ export type Database = {
           created_at?: string
           device_id?: number
           field_sale_id?: number
+          hold_until?: string | null
           id?: never
           note?: string | null
           photo_path?: string | null
@@ -263,6 +266,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "field_sales"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "device_pickups_field_sale_id_fkey"
+            columns: ["field_sale_id"]
+            isOneToOne: false
+            referencedRelation: "v_customer_status"
+            referencedColumns: ["field_sale_id"]
           },
         ]
       }
@@ -585,6 +595,7 @@ export type Database = {
         Row: {
           assigned_to: string
           channel: Database["public"]["Enums"]["followup_channel"] | null
+          contacted_at: string | null
           created_at: string
           created_by: string | null
           done_at: string | null
@@ -604,6 +615,7 @@ export type Database = {
         Insert: {
           assigned_to: string
           channel?: Database["public"]["Enums"]["followup_channel"] | null
+          contacted_at?: string | null
           created_at?: string
           created_by?: string | null
           done_at?: string | null
@@ -622,6 +634,7 @@ export type Database = {
         Update: {
           assigned_to?: string
           channel?: Database["public"]["Enums"]["followup_channel"] | null
+          contacted_at?: string | null
           created_at?: string
           created_by?: string | null
           done_at?: string | null
@@ -672,6 +685,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "field_sales"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "followups_field_sale_id_fkey"
+            columns: ["field_sale_id"]
+            isOneToOne: false
+            referencedRelation: "v_customer_status"
+            referencedColumns: ["field_sale_id"]
           },
           {
             foreignKeyName: "followups_pickup_id_fkey"
@@ -961,6 +981,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "recon_issues_field_sale_id_fkey"
+            columns: ["field_sale_id"]
+            isOneToOne: false
+            referencedRelation: "v_customer_status"
+            referencedColumns: ["field_sale_id"]
+          },
+          {
             foreignKeyName: "recon_issues_resolved_by_fkey"
             columns: ["resolved_by"]
             isOneToOne: false
@@ -996,7 +1023,22 @@ export type Database = {
           updated_by?: string | null
           working_days?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "report_periods_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "report_periods_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "v_sales_summary"
+            referencedColumns: ["sales_id"]
+          },
+        ]
       }
       report_share_links: {
         Row: {
@@ -1032,6 +1074,13 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "report_share_links_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "v_sales_summary"
+            referencedColumns: ["sales_id"]
+          },
         ]
       }
       sales_targets: {
@@ -1064,6 +1113,27 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_targets_sales_id_fkey"
+            columns: ["sales_id"]
+            isOneToOne: false
+            referencedRelation: "v_sales_summary"
+            referencedColumns: ["sales_id"]
+          },
+          {
+            foreignKeyName: "sales_targets_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_targets_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "v_sales_summary"
+            referencedColumns: ["sales_id"]
           },
         ]
       }
@@ -1115,6 +1185,30 @@ export type Database = {
             referencedColumns: ["sales_id"]
           },
         ]
+      }
+      stock_snapshots: {
+        Row: {
+          id: number
+          period: string
+          status: Database["public"]["Enums"]["device_status"]
+          taken_at: string
+          total: number
+        }
+        Insert: {
+          id?: never
+          period: string
+          status: Database["public"]["Enums"]["device_status"]
+          taken_at?: string
+          total?: number
+        }
+        Update: {
+          id?: never
+          period?: string
+          status?: Database["public"]["Enums"]["device_status"]
+          taken_at?: string
+          total?: number
+        }
+        Relationships: []
       }
       subscriptions: {
         Row: {
@@ -1213,6 +1307,9 @@ export type Database = {
         Row: {
           admin_note: string | null
           category: Database["public"]["Enums"]["ticket_category"]
+          cpe_light_other: string | null
+          cpe_light_photo_path: string | null
+          cpe_lights: string[]
           created_at: string
           created_by: string
           description: string
@@ -1222,13 +1319,23 @@ export type Database = {
           photo_path: string | null
           reopen_count: number
           resolved_at: string | null
+          speedtest_download_mbps: number | null
+          speedtest_note: string | null
+          speedtest_photo_path: string | null
+          speedtest_ping_ms: number | null
+          speedtest_upload_mbps: number | null
           status: Database["public"]["Enums"]["ticket_status"]
           updated_at: string
+          webgui_note: string | null
+          webgui_photo_path: string | null
         }
         ComputedFields: never
         Insert: {
           admin_note?: string | null
           category: Database["public"]["Enums"]["ticket_category"]
+          cpe_light_other?: string | null
+          cpe_light_photo_path?: string | null
+          cpe_lights?: string[]
           created_at?: string
           created_by: string
           description: string
@@ -1238,12 +1345,22 @@ export type Database = {
           photo_path?: string | null
           reopen_count?: number
           resolved_at?: string | null
+          speedtest_download_mbps?: number | null
+          speedtest_note?: string | null
+          speedtest_photo_path?: string | null
+          speedtest_ping_ms?: number | null
+          speedtest_upload_mbps?: number | null
           status?: Database["public"]["Enums"]["ticket_status"]
           updated_at?: string
+          webgui_note?: string | null
+          webgui_photo_path?: string | null
         }
         Update: {
           admin_note?: string | null
           category?: Database["public"]["Enums"]["ticket_category"]
+          cpe_light_other?: string | null
+          cpe_light_photo_path?: string | null
+          cpe_lights?: string[]
           created_at?: string
           created_by?: string
           description?: string
@@ -1253,8 +1370,15 @@ export type Database = {
           photo_path?: string | null
           reopen_count?: number
           resolved_at?: string | null
+          speedtest_download_mbps?: number | null
+          speedtest_note?: string | null
+          speedtest_photo_path?: string | null
+          speedtest_ping_ms?: number | null
+          speedtest_upload_mbps?: number | null
           status?: Database["public"]["Enums"]["ticket_status"]
           updated_at?: string
+          webgui_note?: string | null
+          webgui_photo_path?: string | null
         }
         Relationships: [
           {
@@ -1292,10 +1416,86 @@ export type Database = {
             referencedRelation: "field_sales"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "tickets_field_sale_id_fkey"
+            columns: ["field_sale_id"]
+            isOneToOne: false
+            referencedRelation: "v_customer_status"
+            referencedColumns: ["field_sale_id"]
+          },
         ]
       }
     }
     Views: {
+      v_customer_status: {
+        Row: {
+          area_id: number | null
+          billing_period: string | null
+          cpe_status: string | null
+          customer_name: string
+          device_id: number
+          device_status: Database["public"]["Enums"]["device_status"]
+          fab_no: string | null
+          field_sale_id: number
+          invoice_status: string | null
+          lat: number
+          lng: number
+          map_status: string | null
+          match_status: Database["public"]["Enums"]["match_status"]
+          open_tickets: number | null
+          ownership_type: Database["public"]["Enums"]["ownership_type"]
+          sale_channel: Database["public"]["Enums"]["sale_channel"]
+          sales_id: string
+          serial_number: string
+          service_status: string | null
+          sold_at: string
+        }
+        ComputedFields: never
+        Relationships: [
+          {
+            foreignKeyName: "field_sales_area_id_fkey"
+            columns: ["area_id"]
+            isOneToOne: false
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "field_sales_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "field_sales_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "v_stale_devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "field_sales_fab_no_fkey"
+            columns: ["fab_no"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["fab_no"]
+          },
+          {
+            foreignKeyName: "field_sales_sales_id_fkey"
+            columns: ["sales_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "field_sales_sales_id_fkey"
+            columns: ["sales_id"]
+            isOneToOne: false
+            referencedRelation: "v_sales_summary"
+            referencedColumns: ["sales_id"]
+          },
+        ]
+      }
       v_device_status_counts: {
         Row: {
           status: Database["public"]["Enums"]["device_status"]
@@ -1413,6 +1613,10 @@ export type Database = {
         Returns: undefined
       }
       daily_checks: { Args: Record<PropertyKey, never>; Returns: undefined }
+      fail_pickup: {
+        Args: { p_pickup_id: number; p_reason: string }
+        Returns: undefined
+      }
       handover_devices: {
         Args: { p_sales_id: string; p_sns: string[] }
         Returns: number
@@ -1422,8 +1626,17 @@ export type Database = {
         Args: { p_is_ok: boolean; p_note?: string; p_sn: string }
         Returns: undefined
       }
+      is_active_pickup_assignee_for_device: {
+        Args: { p_device_id: number }
+        Returns: boolean
+      }
+      is_active_pickup_assignee_for_sale: {
+        Args: { p_field_sale_id: number }
+        Returns: boolean
+      }
       is_active_user: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_service_stopped: { Args: { p_status: string }; Returns: boolean }
       log_movement: {
         Args: {
           p_device_id: number
@@ -1442,10 +1655,24 @@ export type Database = {
         Args: { p_photo_path: string; p_reason: string; p_sn: string }
         Returns: undefined
       }
+      mark_followup_contact: {
+        Args: {
+          p_channel: Database["public"]["Enums"]["followup_channel"]
+          p_followup_id: number
+        }
+        Returns: undefined
+      }
       mark_password_changed: {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      normalize_sn: { Args: { p_sn: string }; Returns: string }
+      performance_report: { Args: { p_period: string }; Returns: Json }
+      performance_report_data: {
+        Args: { p_period: string; p_public: boolean }
+        Returns: Json
+      }
+      performance_report_shared: { Args: { p_token: string }; Returns: Json }
       receive_device: {
         Args: {
           p_batch_id: number
@@ -1459,8 +1686,6 @@ export type Database = {
         Args: { p_note?: string; p_sn: string }
         Returns: undefined
       }
-      performance_report: { Args: { p_period: string }; Returns: Json }
-      performance_report_shared: { Args: { p_token: string }; Returns: Json }
       reconcile_import: { Args: { p_import_batch_id: number }; Returns: number }
       record_followup: {
         Args: {
@@ -1470,6 +1695,7 @@ export type Database = {
           p_notes?: string
           p_rating?: number
           p_result: Database["public"]["Enums"]["followup_result"]
+          p_will_renew?: boolean
         }
         Returns: undefined
       }
@@ -1492,6 +1718,7 @@ export type Database = {
       sell_device: {
         Args: {
           p_address: string
+          p_agent_name?: string
           p_area_id: number
           p_customer_name: string
           p_customer_phone: string
@@ -1505,7 +1732,6 @@ export type Database = {
           p_photo_house_path: string
           p_plan_id: number
           p_sale_channel?: Database["public"]["Enums"]["sale_channel"]
-          p_agent_name?: string
           p_sn: string
           p_village: string
         }
@@ -1514,6 +1740,16 @@ export type Database = {
       setting_int: {
         Args: { p_default: number; p_key: string }
         Returns: number
+      }
+      swap_device: {
+        Args: {
+          p_field_sale_id: number
+          p_new_sn: string
+          p_note: string
+          p_photo_device_path: string
+          p_ticket_id?: number
+        }
+        Returns: undefined
       }
       swap_out_device: {
         Args: { p_field_sale_id: number; p_note: string }

@@ -4,39 +4,84 @@
 // Tahan variasi file asli:
 //  - nama kolom beda spasi / huruf besar / tanda baca ("FAB No." = "fab_no" = "Fab No")
 //  - urutan kolom bebas (dicocokkan lewat nama)
-//  - tanggal berupa teks d/m/yyyy, yyyy-mm-dd, atau serial Excel
+//  - tanggal teks d/m/yy atau d/m/yyyy (tahun 2 digit = 20xx), atau yyyy-mm-dd
+//  - sel bertipe tanggal Excel (serial): hari dan bulan SELALU ditukar, karena di file
+//    asli Excel salah membaca d/m sebagai m/d (contoh 1 Oktober terbaca 10 Januari)
+//  - sn_cpe alfanumerik, disimpan huruf besar
+//  - baris tanpa FAB No. dilewati
 //  - angka panjang (FAB, SN, IMSI, msisdn) yang terbaca sebagai number
 //  - nominal "127.650", "Rp 127.650", atau number
 
-type ColType = "text" | "code" | "date" | "int" | "month"
+type ColType = "text" | "code" | "sn" | "date" | "int" | "month"
 type Target = { table: "sub" | "bill"; column: string } | null
 
 type ColumnSpec = { key: string; label: string; type: ColType; target: Target; aliases?: string[] }
 
 // 32 kolom laporan (dokumen kebutuhan 8.2). asm_name dan bsm_name dibaca tapi tidak disimpan.
 export const REPORT_COLUMNS: ColumnSpec[] = [
-  { key: "fab_no", label: "FAB No.", type: "code", target: { table: "sub", column: "fab_no" }, aliases: ["fab", "fab_number"] },
-  { key: "subscription_id", label: "subscription_id", type: "code", target: { table: "sub", column: "subscription_id" } },
+  {
+    key: "fab_no",
+    label: "FAB No.",
+    type: "code",
+    target: { table: "sub", column: "fab_no" },
+    aliases: ["fab", "fab_number"],
+  },
+  {
+    key: "subscription_id",
+    label: "subscription_id",
+    type: "code",
+    target: { table: "sub", column: "subscription_id" },
+  },
   { key: "order_id", label: "order_id", type: "code", target: { table: "sub", column: "order_id" } },
-  { key: "work_order_number", label: "work_order_number", type: "code", target: { table: "sub", column: "work_order_number" } },
+  {
+    key: "work_order_number",
+    label: "work_order_number",
+    type: "code",
+    target: { table: "sub", column: "work_order_number" },
+  },
   { key: "name", label: "name", type: "text", target: { table: "sub", column: "customer_name_masked" } },
   { key: "order_date", label: "order_date", type: "date", target: { table: "sub", column: "order_date" } },
   { key: "order_type", label: "order_type", type: "text", target: { table: "sub", column: "order_type" } },
   { key: "order_status", label: "order_status", type: "text", target: { table: "sub", column: "order_status" } },
   { key: "plan", label: "plan", type: "text", target: { table: "sub", column: "plan" } },
-  { key: "sales_agent_code", label: "sales_agent_code", type: "code", target: { table: "sub", column: "sales_agent_code" } },
-  { key: "sales_agent_name", label: "sales_agent_name", type: "text", target: { table: "sub", column: "sales_agent_name" } },
+  {
+    key: "sales_agent_code",
+    label: "sales_agent_code",
+    type: "code",
+    target: { table: "sub", column: "sales_agent_code" },
+  },
+  {
+    key: "sales_agent_name",
+    label: "sales_agent_name",
+    type: "text",
+    target: { table: "sub", column: "sales_agent_name" },
+  },
   { key: "asm", label: "asm", type: "code", target: { table: "sub", column: "asm_code" }, aliases: ["asm_code"] },
   { key: "asm_name", label: "asm_name", type: "text", target: null },
   { key: "bsm", label: "bsm", type: "code", target: { table: "sub", column: "bsm_code" }, aliases: ["bsm_code"] },
   { key: "bsm_name", label: "bsm_name", type: "text", target: null },
   { key: "site_name", label: "site_name", type: "text", target: { table: "sub", column: "site_name" } },
   { key: "city", label: "city", type: "text", target: { table: "sub", column: "city" } },
-  { key: "delivery_status", label: "delivery_status", type: "text", target: { table: "sub", column: "delivery_status" } },
+  {
+    key: "delivery_status",
+    label: "delivery_status",
+    type: "text",
+    target: { table: "sub", column: "delivery_status" },
+  },
   { key: "delivery_type", label: "delivery_type", type: "text", target: { table: "sub", column: "delivery_type" } },
-  { key: "service_activation_date", label: "service_activation_date", type: "date", target: { table: "sub", column: "service_activation_date" } },
-  { key: "activation_date", label: "activation_date", type: "date", target: { table: "sub", column: "activation_date" } },
-  { key: "sn_cpe", label: "sn_cpe", type: "code", target: { table: "sub", column: "sn_cpe" }, aliases: ["sn"] },
+  {
+    key: "service_activation_date",
+    label: "service_activation_date",
+    type: "date",
+    target: { table: "sub", column: "service_activation_date" },
+  },
+  {
+    key: "activation_date",
+    label: "activation_date",
+    type: "date",
+    target: { table: "sub", column: "activation_date" },
+  },
+  { key: "sn_cpe", label: "sn_cpe", type: "sn", target: { table: "sub", column: "sn_cpe" }, aliases: ["sn"] },
   { key: "imsi", label: "imsi", type: "code", target: { table: "sub", column: "imsi" } },
   { key: "msisdn", label: "msisdn", type: "code", target: { table: "sub", column: "msisdn" } },
   { key: "month", label: "month", type: "month", target: { table: "bill", column: "month_label" } },
@@ -46,7 +91,12 @@ export const REPORT_COLUMNS: ColumnSpec[] = [
   { key: "payment_amount", label: "payment_amount", type: "int", target: { table: "bill", column: "payment_amount" } },
   { key: "payment_method", label: "payment_method", type: "text", target: { table: "bill", column: "payment_method" } },
   { key: "cpe_status", label: "CPE Status", type: "text", target: { table: "bill", column: "cpe_status" } },
-  { key: "revenue_before_tax", label: "revenue_before_tax", type: "int", target: { table: "bill", column: "revenue_before_tax" } },
+  {
+    key: "revenue_before_tax",
+    label: "revenue_before_tax",
+    type: "int",
+    target: { table: "bill", column: "revenue_before_tax" },
+  },
 ]
 
 export type SubscriptionRow = {
@@ -91,12 +141,15 @@ export type ReportRow = {
   bill: BillingRow
   month: number | null // 1-12 dari kolom month
   errors: string[]
+  warnings: string[]
+  swappedDates: number // sel tanggal Excel yang hari-bulannya ditukar
 }
 
 export type ParsedReport = {
   missing: string[] // label kolom wajib yang tidak ditemukan
   extra: string[] // header di file yang tidak dikenal (diabaikan)
   rows: ReportRow[]
+  skippedNoFab: number // baris berisi data tapi tanpa FAB No. (dilewati)
 }
 
 // "FAB No." -> "fab_no", "CPE Status" -> "cpe_status", " Service Activation Date " -> "service_activation_date"
@@ -123,6 +176,12 @@ export function toText(v: unknown): string | null {
   return s === "" ? null : s
 }
 
+// SN modem: trim, tanpa spasi, huruf besar (sama dengan normalizeSn di lib/imei)
+export function toSn(v: unknown): string | null {
+  const s = toCode(v)
+  return s == null ? null : s.toUpperCase()
+}
+
 // Kode (FAB, SN, IMSI, msisdn, kode sales): tanpa spasi sama sekali
 export function toCode(v: unknown): string | null {
   const s = toText(v)
@@ -140,7 +199,7 @@ function ymd(y: number, m: number, d: number): string | null {
 export function toDate(v: unknown): string | null | undefined {
   if (v == null || v === "") return null
   if (v instanceof Date) {
-    return isNaN(v.getTime()) ? undefined : ymd(v.getFullYear(), v.getMonth() + 1, v.getDate()) ?? undefined
+    return isNaN(v.getTime()) ? undefined : (ymd(v.getFullYear(), v.getMonth() + 1, v.getDate()) ?? undefined)
   }
   if (typeof v === "number") {
     // Serial Excel (sistem 1900): hari sejak 1899-12-30
@@ -163,11 +222,28 @@ export function toDate(v: unknown): string | null | undefined {
   return undefined
 }
 
+// Sel bertipe tanggal Excel (serial number atau Date): tanggal yang terbaca Excel lalu
+// ditukar hari dan bulannya. status "invalid" kalau penukaran tidak menghasilkan tanggal sah
+// (hari > 12): tanggal aslinya dipakai. "same" kalau hari = bulan.
+export function excelDateSwapped(
+  v: number | Date
+): { date: string; status: "swapped" | "same" | "invalid" } | undefined {
+  const base = toDate(v)
+  if (!base) return undefined
+  const [y, m, d] = base.split("-").map(Number)
+  const swapped = ymd(y, d, m)
+  if (!swapped) return { date: base, status: "invalid" }
+  return { date: swapped, status: swapped === base ? "same" : "swapped" }
+}
+
 // Hasil: bilangan bulat, null (kosong), atau undefined (tidak terbaca)
 export function toInt(v: unknown): number | null | undefined {
   if (v == null || v === "") return null
   if (typeof v === "number") return Number.isFinite(v) ? Math.round(v) : undefined
-  let s = String(v).trim().replace(/^rp\.?\s*/i, "").replace(/\s+/g, "")
+  let s = String(v)
+    .trim()
+    .replace(/^rp\.?\s*/i, "")
+    .replace(/\s+/g, "")
   if (s === "" || s === "-") return null
   // 127.650 / 1.250.000 / 127,650 (pemisah ribuan)
   if (/^-?\d{1,3}([.,]\d{3})+$/.test(s)) return Number(s.replace(/[.,]/g, ""))
@@ -180,13 +256,38 @@ export function toInt(v: unknown): number | null | undefined {
 }
 
 const MONTH_PREFIX: Record<string, number> = {
-  jan: 1, feb: 2, mar: 3, apr: 4, mei: 5, may: 5, jun: 6, jul: 7,
-  agu: 8, agt: 8, aug: 8, sep: 9, okt: 10, oct: 10, nov: 11, des: 12, dec: 12,
+  jan: 1,
+  feb: 2,
+  mar: 3,
+  apr: 4,
+  mei: 5,
+  may: 5,
+  jun: 6,
+  jul: 7,
+  agu: 8,
+  agt: 8,
+  aug: 8,
+  sep: 9,
+  okt: 10,
+  oct: 10,
+  nov: 11,
+  des: 12,
+  dec: 12,
 }
 
 export const MONTH_NAME_ID = [
-  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
 ]
 
 // "November", "Nov 2026", "11", "2026-11" -> 11
@@ -206,7 +307,7 @@ export function toMonth(v: unknown): number | null | undefined {
 // rows: hasil XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null })
 export function parseReport(rows: unknown[][]): ParsedReport {
   const headerIdx = rows.findIndex((r) => Array.isArray(r) && r.some((c) => toText(c) != null))
-  if (headerIdx < 0) return { missing: REPORT_COLUMNS.map((c) => c.label), extra: [], rows: [] }
+  if (headerIdx < 0) return { missing: REPORT_COLUMNS.map((c) => c.label), extra: [], rows: [], skippedNoFab: 0 }
 
   const header = rows[headerIdx].map(normalizeHeader)
   const colIndex = new Map<string, number>()
@@ -222,12 +323,15 @@ export function parseReport(rows: unknown[][]): ParsedReport {
   const out: ReportRow[] = []
   const seenFab = new Set<string>()
   const seenSub = new Set<string>()
+  let skippedNoFab = 0
 
   for (let r = headerIdx + 1; r < rows.length; r++) {
     const raw = rows[r] ?? []
     if (!raw.some((c) => toText(c) != null)) continue // baris kosong
 
     const errors: string[] = []
+    const warnings: string[] = []
+    let swappedDates = 0
     const sub: Record<string, string | null> = {}
     const bill: Record<string, string | number | null> = {}
     let month: number | null = null
@@ -240,12 +344,28 @@ export function parseReport(rows: unknown[][]): ParsedReport {
         case "code":
           value = toCode(v)
           break
+        case "sn":
+          value = toSn(v)
+          break
         case "text":
           value = toText(v)
           break
         case "date": {
+          if (typeof v === "number" || v instanceof Date) {
+            const x = excelDateSwapped(v)
+            if (!x) {
+              errors.push(`${spec.label} "${toText(v)}" bukan tanggal`)
+              value = null
+            } else {
+              if (x.status === "swapped") swappedDates++
+              else if (x.status === "invalid")
+                warnings.push(`${spec.label} ${x.date}: hari dan bulan tidak bisa ditukar, dipakai apa adanya`)
+              value = x.date
+            }
+            break
+          }
           const d = toDate(v)
-          if (d === undefined) errors.push(`${spec.label} "${toText(v)}" bukan tanggal (format d/m/yyyy)`)
+          if (d === undefined) errors.push(`${spec.label} "${toText(v)}" bukan tanggal (format d/m/yy)`)
           value = d ?? null
           break
         }
@@ -268,8 +388,11 @@ export function parseReport(rows: unknown[][]): ParsedReport {
     }
 
     const fab = sub.fab_no
-    if (!fab) errors.push("FAB No. kosong")
-    else if (seenFab.has(fab)) errors.push(`FAB No. ${fab} dobel di file`)
+    if (!fab) {
+      skippedNoFab++
+      continue
+    }
+    if (seenFab.has(fab)) errors.push(`FAB No. ${fab} dobel di file`)
     else seenFab.add(fab)
     const subId = sub.subscription_id
     if (subId) {
@@ -283,10 +406,12 @@ export function parseReport(rows: unknown[][]): ParsedReport {
       bill: bill as unknown as BillingRow,
       month,
       errors,
+      warnings,
+      swappedDates,
     })
   }
 
-  return { missing, extra, rows: out }
+  return { missing, extra, rows: out, skippedNoFab }
 }
 
 // Tahun yang paling mungkin untuk periode laporan: tahun terbanyak dari tanggal order/aktivasi
@@ -314,4 +439,21 @@ export function guessMonth(rows: ReportRow[]): number | null {
   let max = 0
   for (const [m, n] of count) if (n > max) [best, max] = [m, n]
   return best
+}
+
+// Peringatan pratinjau (tidak menghalangi simpan): activation_date di luar bulan laporan.
+// period: "YYYY-MM"
+export function rowWarnings(row: ReportRow, period: string): string[] {
+  const out = [...row.warnings]
+  const act = row.sub.activation_date
+  if (period && act && act.slice(0, 7) !== period) {
+    out.push(`activation_date ${act} di luar bulan laporan`)
+  }
+  return out
+}
+
+// Sheet yang namanya cocok dengan bulan (contoh "Oktober" untuk 10). null kalau tidak ada.
+export function sheetForMonth(sheetNames: string[], month: number | null): string | null {
+  if (!month) return null
+  return sheetNames.find((n) => toMonth(n.trim()) === month) ?? null
 }

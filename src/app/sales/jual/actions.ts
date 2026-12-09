@@ -65,9 +65,7 @@ export type SellError = "sn" | "location" | "photo" | "other"
 
 // F-22: simpan penjualan lewat RPC sell_device (satu transaksi: field_sales,
 // status terjual, riwayat, jadwal follow-up H+1 dan H+7).
-export async function sellDevice(
-  input: SellInput
-): Promise<ActionResult<{ id: number }> & { step?: SellError }> {
+export async function sellDevice(input: SellInput): Promise<ActionResult<{ id: number }> & { step?: SellError }> {
   try {
     const me = await assertSales()
     const parsed = sellSchema.safeParse(input)
@@ -101,7 +99,26 @@ export async function sellDevice(
     if (error) {
       const raw = error.message
       if (/tidak bisa dijual|tidak ditemukan/.test(raw)) {
-        return { ok: false, step: "sn", message: "Modem ini sudah tidak Anda pegang (mungkin sudah dijual, ditransfer, atau diretur). Scan modem lain." }
+        // Kiriman ulang (antrean offline / respons terputus) yang ternyata sudah tersimpan:
+        // anggap berhasil kalau modem ini sudah terjual oleh sales yang sama ke pelanggan yang sama
+        const { data: saved } = await supabase
+          .from("field_sales")
+          .select("id, customer_name, customer_phone, device:devices!field_sales_device_id_fkey!inner(serial_number)")
+          .eq("sales_id", me.id)
+          .eq("sale_status", "aktif")
+          .eq("device.serial_number", v.sn)
+          .order("id", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        if (saved && saved.customer_name === v.customer_name && saved.customer_phone === v.customer_phone) {
+          return { ok: true, message: "Penjualan ini sudah tersimpan sebelumnya.", data: { id: saved.id } }
+        }
+        return {
+          ok: false,
+          step: "sn",
+          message:
+            "Modem ini sudah tidak Anda pegang (mungkin sudah dijual, ditransfer, atau diretur). Scan modem lain.",
+        }
       }
       if (/Akurasi GPS/.test(raw)) return { ok: false, step: "location", message: `${raw}.` }
       if (/Foto/.test(raw)) return { ok: false, step: "photo", message: `${raw}.` }

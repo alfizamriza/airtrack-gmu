@@ -1,10 +1,14 @@
 import { z } from "zod"
+import { WA_TEMPLATE_PREFIX } from "@/lib/followup"
 
 const id = z.coerce.number().int().positive().optional()
 const text = (label: string, max = 100) =>
   z.string().trim().min(1, `${label} wajib diisi.`).max(max, `${label} terlalu panjang.`)
 const code = (label: string) =>
-  z.string().trim().regex(/^\d{3,20}$/, `${label} berupa angka.`)
+  z
+    .string()
+    .trim()
+    .regex(/^\d{3,20}$/, `${label} berupa angka.`)
 const optionalCode = (label: string) =>
   z
     .string()
@@ -40,17 +44,48 @@ export const planSchema = z.object({
 
 export const planActiveSchema = z.object({ id: z.coerce.number().int().positive(), is_active: z.boolean() })
 
-// Semua pengaturan yang ada saat ini dibaca sebagai angka oleh setting_int() di database.
+// Pengaturan angka dibaca oleh setting_int() di database.
 export const NUMERIC_SETTINGS: Record<string, { min: number; max: number; unit: string }> = {
   gps_max_accuracy_m: { min: 5, max: 1000, unit: "meter" },
   unmatched_alert_days: { min: 1, max: 365, unit: "hari" },
   stale_device_days: { min: 1, max: 365, unit: "hari" },
   pickup_after_days: { min: 1, max: 365, unit: "hari" },
+  ticket_overdue_days: { min: 1, max: 60, unit: "hari" },
+  renewal_hold_days: { min: 1, max: 90, unit: "hari" },
+}
+
+// Area tempat gudang (stok gudang di tabel "Stok per area" dashboard). Nilai = areas.id.
+export const WAREHOUSE_AREA_KEY = "warehouse_area_id"
+
+// Template WhatsApp (kunci berawalan wa_template_): teks bebas dengan variabel {nama}, {paket}, {sales}
+export const WA_TEMPLATE_MAX = 1000
+export function isTextSetting(key: string): boolean {
+  return key.startsWith(WA_TEMPLATE_PREFIX)
 }
 
 export const settingSchema = z
   .object({ key: z.string().trim().min(1), value: z.string().trim().min(1, "Nilai wajib diisi.") })
   .superRefine((v, ctx) => {
+    if (isTextSetting(v.key)) {
+      if (v.value.length > WA_TEMPLATE_MAX) {
+        ctx.addIssue({ code: "custom", path: ["value"], message: `Maksimal ${WA_TEMPLATE_MAX} karakter.` })
+      }
+      const unknown = [...v.value.matchAll(/\{([^{}]*)\}/g)]
+        .map((m) => m[1])
+        .filter((k) => !["nama", "paket", "sales"].includes(k))
+      if (unknown.length) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["value"],
+          message: `Variabel tidak dikenal: {${unknown[0]}}. Pakai {nama}, {paket}, atau {sales}.`,
+        })
+      }
+      return
+    }
+    if (v.key === WAREHOUSE_AREA_KEY) {
+      if (!/^\d+$/.test(v.value)) ctx.addIssue({ code: "custom", path: ["value"], message: "Pilih area gudang." })
+      return
+    }
     const rule = NUMERIC_SETTINGS[v.key]
     if (!rule) return
     const n = Number(v.value)

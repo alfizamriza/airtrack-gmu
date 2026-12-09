@@ -12,6 +12,7 @@ import {
   planActiveSchema,
   planSchema,
   settingSchema,
+  WAREHOUSE_AREA_KEY,
   type AreaInput,
   type AsmInput,
   type MaterialInput,
@@ -121,15 +122,14 @@ export async function setPlanActive(input: { id: number; is_active: boolean }): 
     const parsed = planActiveSchema.safeParse(input)
     if (!parsed.success) return fromZodError(parsed.error)
     const supabase = await createClient()
-    const { error } = await supabase
-      .from("plans")
-      .update({ is_active: parsed.data.is_active })
-      .eq("id", parsed.data.id)
+    const { error } = await supabase.from("plans").update({ is_active: parsed.data.is_active }).eq("id", parsed.data.id)
     if (error) return { ok: false, message: "Status paket gagal diubah. Coba lagi." }
     revalidatePath(PATH)
     return {
       ok: true,
-      message: parsed.data.is_active ? "Paket diaktifkan." : "Paket dinonaktifkan. Tidak muncul lagi di form penjualan.",
+      message: parsed.data.is_active
+        ? "Paket diaktifkan."
+        : "Paket dinonaktifkan. Tidak muncul lagi di form penjualan.",
     }
   } catch (e) {
     return fromUnknownError(e)
@@ -143,6 +143,10 @@ export async function saveSetting(input: SettingInput): Promise<ActionResult> {
     const parsed = settingSchema.safeParse(input)
     if (!parsed.success) return fromZodError(parsed.error)
     const supabase = await createClient()
+    if (parsed.data.key === WAREHOUSE_AREA_KEY) {
+      const { data: area } = await supabase.from("areas").select("id").eq("id", Number(parsed.data.value)).maybeSingle()
+      if (!area) return { ok: false, fieldErrors: { value: ["Area tidak ditemukan. Muat ulang halaman."] } }
+    }
     const { data, error } = await supabase
       .from("app_settings")
       .update({ value: parsed.data.value })

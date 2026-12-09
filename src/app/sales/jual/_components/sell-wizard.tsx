@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { ArrowLeft, ArrowRight, CheckCircle2, FileClock, Loader2, Send, Trash2, Undo2 } from "lucide-react"
+import { ArrowLeft, ArrowRight, CheckCircle2, CloudOff, FileClock, Loader2, Send, Trash2, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
@@ -21,7 +21,8 @@ import type { Option } from "@/components/form/select-field"
 import type { PhotoValue } from "@/components/form/photo-input"
 import { SnScanner, type ScanFlash } from "@/components/sn-scanner"
 import { feedbackError, feedbackSuccess } from "@/lib/feedback"
-import { uploadFieldPhoto } from "@/lib/photo"
+import { isNetworkError, uploadFieldPhoto } from "@/lib/photo"
+import { putQueuedSale } from "@/lib/offline-sales"
 import { customerSchema } from "@/lib/validations/sale"
 import { snField } from "@/lib/validations/po"
 import { checkSellSn, sellDevice } from "../actions"
@@ -148,7 +149,9 @@ export function SellWizard({
   const [submitting, setSubmitting] = React.useState(false)
   const [submitError, setSubmitError] = React.useState<string>()
   const [timings, setTimings] = React.useState<Timings>({})
-  const [done, setDone] = React.useState<{ sn: string; customer: string; timings: Timings } | null>(null)
+  const [done, setDone] = React.useState<{ sn: string; customer: string; timings: Timings; queued: boolean } | null>(
+    null
+  )
 
   const flashKey = React.useRef(0)
   const stepStart = React.useRef(0)
@@ -237,7 +240,19 @@ export function SellWizard({
     }
     setScanBusy(true)
     setScanError(undefined)
-    const r = await checkSellSn({ code: parsed.data })
+    let r: Awaited<ReturnType<typeof checkSellSn>>
+    try {
+      r = await checkSellSn({ code: parsed.data })
+    } catch (e) {
+      setScanBusy(false)
+      feedbackError()
+      setFlash({ key: ++flashKey.current, ok: false })
+      return setScanError(
+        isNetworkError(e)
+          ? "Tidak ada sinyal. Cek SN butuh sinyal; coba lagi saat sinyal ada."
+          : "SN gagal dicek. Coba lagi."
+      )
+    }
     setScanBusy(false)
     if (!r.ok || !r.data) {
       feedbackError()
@@ -306,15 +321,46 @@ export function SellWizard({
     if (file) void upload(which, file)
   }
 
-  async function submit() {
-    if (!location) return setStep(3)
-    const { house, device } = photos
-    if (!house.path || !device.path) {
-      setSubmitError("Tunggu kedua foto selesai terunggah.")
+  // F-23 opsi (a): tidak ada sinyal saat Simpan -> simpan penjualan + foto di HP,
+  // dikirim otomatis oleh OfflineSync begitu online.
+  async function queueOffline(loc: Location, paths: { house: string | null; device: string | null }, merged: Timings) {
+    try {
+      await putQueuedSale({
+        id: crypto.randomUUID(),
+        userId,
+        createdAt: Date.now(),
+        sn,
+        input: {
+          sn,
+          ...customer,
+          lat: loc.lat,
+          lng: loc.lng,
+          gps_accuracy: loc.accuracy,
+          location_manual: loc.manual,
+        },
+        photos: {
+          house: { path: paths.house, blob: paths.house ? null : (photos.house.preview?.file ?? null) },
+          device: { path: paths.device, blob: paths.device ? null : (photos.device.preview?.file ?? null) },
+        },
+        status: "menunggu",
+      })
+    } catch {
+      setSubmitError(
+        "Tidak ada sinyal dan HP tidak bisa menyimpan antrean. Data tetap tersimpan sebagai draf; kirim lagi saat ada sinyal."
+      )
       return
     }
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      setSubmitError("Tidak ada sinyal. Data tersimpan sebagai draf di HP ini; tekan Kirim lagi saat ada sinyal.")
+    clearDraft(userId)
+    setDone({ sn, customer: customer.customer_name, timings: merged, queued: true })
+    feedbackSuccess()
+  }
+
+  async function submit() {
+    if (!location) return setStep(3)
+    const loc = location
+    const slots = ["house", "device"] as const
+    if (slots.some((w) => !photos[w].path && !photos[w].preview)) {
+      setSubmitError("Ambil kedua foto dulu.")
       return
     }
     const tPhotos = performance.now()
@@ -322,28 +368,69 @@ export function SellWizard({
     stepStart.current = tPhotos
     setSubmitting(true)
     setSubmitError(undefined)
-    const r = await sellDevice({
-      sn,
-      ...customer,
-      lat: location.lat,
-      lng: location.lng,
-      gps_accuracy: location.accuracy,
-      location_manual: location.manual,
-      photo_house_path: house.path,
-      photo_device_path: device.path,
-    })
-    setSubmitting(false)
-    const submitMs = performance.now() - stepStart.current
-    stepStart.current = performance.now()
-    const merged: Timings = {
-      ...timings,
-      photos: (timings.photos ?? 0) + photosMs,
-      submit: (timings.submit ?? 0) + submitMs,
+    const finish = (): Timings => {
+      const submitMs = performance.now() - stepStart.current
+      stepStart.current = performance.now()
+      const merged: Timings = {
+        ...timings,
+        photos: (timings.photos ?? 0) + photosMs,
+        submit: (timings.submit ?? 0) + submitMs,
+      }
+      setTimings(merged)
+      return merged
     }
-    setTimings(merged)
+
+    // Foto yang belum terunggah (gagal tadi atau diambil saat tanpa sinyal)
+    const paths = { house: photos.house.path, device: photos.device.path }
+    for (const w of slots) {
+      if (paths[w]) continue
+      const file = photos[w].preview?.file
+      if (!file) continue
+      if (!navigator.onLine) continue
+      try {
+        const path = await uploadFieldPhoto(file, userId, w === "house" ? "rumah" : "modem")
+        paths[w] = path
+        uploadToken.current[w]++
+        setPhotos((p) => ({ ...p, [w]: { ...p[w], uploading: false, error: undefined, path } }))
+      } catch (e) {
+        if (!isNetworkError(e)) {
+          setSubmitting(false)
+          finish()
+          setSubmitError(e instanceof Error ? e.message : "Foto gagal diunggah.")
+          return
+        }
+      }
+    }
+    if (!navigator.onLine || !paths.house || !paths.device) {
+      setSubmitting(false)
+      return queueOffline(loc, paths, finish())
+    }
+
+    let r: Awaited<ReturnType<typeof sellDevice>>
+    try {
+      r = await sellDevice({
+        sn,
+        ...customer,
+        lat: loc.lat,
+        lng: loc.lng,
+        gps_accuracy: loc.accuracy,
+        location_manual: loc.manual,
+        photo_house_path: paths.house,
+        photo_device_path: paths.device,
+      })
+    } catch (e) {
+      setSubmitting(false)
+      const merged = finish()
+      if (isNetworkError(e)) return queueOffline(loc, paths, merged)
+      feedbackError()
+      setSubmitError("Penjualan gagal disimpan. Data dan foto tetap tersimpan, tekan Kirim ulang.")
+      return
+    }
+    setSubmitting(false)
+    const merged = finish()
     if (r.ok) {
       clearDraft(userId)
-      setDone({ sn, customer: customer.customer_name, timings: merged })
+      setDone({ sn, customer: customer.customer_name, timings: merged, queued: false })
       feedbackSuccess()
       return
     }
@@ -380,20 +467,46 @@ export function SellWizard({
     return (
       <div className="flex flex-col gap-4">
         <section className="flex flex-col items-center gap-3 rounded-3xl border border-border bg-card p-6 text-center">
-          <span className="flex size-14 items-center justify-center rounded-full bg-success text-success-foreground">
-            <CheckCircle2 className="size-7" />
-          </span>
-          <h2 className="text-xl font-semibold tracking-tight text-ink">Penjualan tersimpan</h2>
-          <p className="text-muted-foreground">
-            Modem <span className="font-mono text-ink">{done.sn}</span> terjual ke {done.customer}. Status
-            menunggu cocok dengan laporan MyRepublic.
-          </p>
+          {done.queued ? (
+            <>
+              <span className="flex size-14 items-center justify-center rounded-full bg-warning text-warning-foreground">
+                <CloudOff className="size-7" />
+              </span>
+              <h2 className="text-xl font-semibold tracking-tight text-ink">Tersimpan di HP</h2>
+              <p className="text-muted-foreground">
+                Tidak ada sinyal. Penjualan modem <span className="font-mono text-ink">{done.sn}</span> untuk{" "}
+                {done.customer} beserta fotonya disimpan di HP ini dan dikirim otomatis begitu ada sinyal.
+              </p>
+              <p className="text-[13px] text-muted-foreground">
+                Jangan hapus data browser atau keluar dari akun sebelum terkirim. Status kiriman ada di menu Jual.
+              </p>
+            </>
+          ) : (
+            <>
+              <span className="flex size-14 items-center justify-center rounded-full bg-success text-success-foreground">
+                <CheckCircle2 className="size-7" />
+              </span>
+              <h2 className="text-xl font-semibold tracking-tight text-ink">Penjualan tersimpan</h2>
+              <p className="text-muted-foreground">
+                Modem <span className="font-mono text-ink">{done.sn}</span> terjual ke {done.customer}. Status menunggu
+                cocok dengan laporan MyRepublic.
+              </p>
+            </>
+          )}
         </section>
 
-        <section aria-label="Waktu pengisian" className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-5">
+        <section
+          aria-label="Waktu pengisian"
+          className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-5"
+        >
           <div className="flex items-baseline justify-between">
             <h3 className="font-semibold text-ink">Waktu pengisian</h3>
-            <span className={cn("font-mono text-lg font-semibold tabular-nums", total > 180000 ? "text-danger-foreground" : "text-success-foreground")}>
+            <span
+              className={cn(
+                "font-mono text-lg font-semibold tabular-nums",
+                total > 180000 ? "text-danger-foreground" : "text-success-foreground"
+              )}
+            >
               {mmss(total)}
             </span>
           </div>
@@ -424,7 +537,9 @@ export function SellWizard({
   }
 
   const busyPhotos = photos.house.uploading || photos.device.uploading
-  const photosReady = !!photos.house.path && !!photos.device.path
+  // Foto tanpa sinyal tetap bisa disimpan: cukup ada file di HP (diunggah saat Simpan atau dari antrean)
+  const photosReady =
+    (!!photos.house.path || !!photos.house.preview) && (!!photos.device.path || !!photos.device.preview)
 
   return (
     <div className="flex flex-col gap-5">
@@ -480,7 +595,13 @@ export function SellWizard({
       ) : step === 3 ? (
         <StepLocation value={location} onChange={setLocation} maxAccuracy={maxAccuracy} />
       ) : (
-        <StepPhotos house={photos.house} device={photos.device} onPick={onPick} onRetry={onRetry} disabled={submitting} />
+        <StepPhotos
+          house={photos.house}
+          device={photos.device}
+          onPick={onPick}
+          onRetry={onRetry}
+          disabled={submitting}
+        />
       )}
 
       {step === 4 ? <FormMessage message={submitError} /> : null}
@@ -513,7 +634,13 @@ export function SellWizard({
           ) : (
             <Button className="h-12 flex-1" disabled={!photosReady || busyPhotos || submitting} onClick={submit}>
               {submitting || busyPhotos ? <Loader2 className="animate-spin" /> : <Send />}
-              {submitting ? "Mengirim…" : busyPhotos ? "Mengunggah foto…" : submitError ? "Kirim ulang" : "Simpan penjualan"}
+              {submitting
+                ? "Mengirim…"
+                : busyPhotos
+                  ? "Mengunggah foto…"
+                  : submitError
+                    ? "Kirim ulang"
+                    : "Simpan penjualan"}
             </Button>
           )}
         </div>

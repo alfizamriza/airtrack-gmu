@@ -22,12 +22,13 @@ import { requireProfile } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 import { DEVICE_STATUS_LABEL, MOVEMENT_LABEL, type MovementType } from "@/lib/device-status"
 import { formatDate, formatDateTime } from "@/lib/format"
-import { normalizeCode } from "@/lib/imei"
+import { normalizeSn } from "@/lib/imei"
 import { DeviceStatusBadge } from "@/components/device-status-badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PHOTO_BUCKET } from "@/lib/photo"
+import { InspectDialog } from "./_components/inspect-dialog"
 import { MarkDamagedDialog } from "./_components/mark-damaged-dialog"
-import { SaleCard, type BillingRow, type SaleRow } from "./_components/sale-card"
+import { SALE_SELECT, SaleCard, type BillingRow, type SaleRow } from "./_components/sale-card"
 
 export const metadata: Metadata = { title: "Detail modem" }
 
@@ -80,7 +81,7 @@ function NotFoundCard({ code }: { code: string }) {
 async function ModemDetail({ params }: { params: Promise<{ sn: string }> }) {
   const profile = await requireProfile("admin")
   const { sn: rawSn } = await params
-  const code = normalizeCode(decodeURIComponent(rawSn))
+  const code = normalizeSn(decodeURIComponent(rawSn))
   const supabase = await createClient()
 
   const select =
@@ -99,18 +100,12 @@ async function ModemDetail({ params }: { params: Promise<{ sn: string }> }) {
     supabase
       .from("device_movements")
       .select(
-        "id, type, from_status, to_status, note, photo_path, lat, lng, created_at, actor:profiles!device_movements_actor_id_fkey(full_name), from_user:profiles!device_movements_from_user_id_fkey(full_name), to_user:profiles!device_movements_to_user_id_fkey(full_name)",
+        "id, type, from_status, to_status, note, photo_path, lat, lng, created_at, actor:profiles!device_movements_actor_id_fkey(full_name), from_user:profiles!device_movements_from_user_id_fkey(full_name), to_user:profiles!device_movements_to_user_id_fkey(full_name)"
       )
       .eq("device_id", device.id)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false }),
-    supabase
-      .from("field_sales")
-      .select(
-        "id, customer_name, customer_phone, nik_last4, address, village, ownership_type, match_status, sale_status, cancel_reason, sold_at, lat, lng, gps_accuracy_m, location_manual, photo_house_path, photo_device_path, fab_no, sale_channel, agent_name, plan:plans(name), area:areas(name), sales:profiles!field_sales_sales_id_fkey(full_name, sales_agent_code), subscription:subscriptions!field_sales_fab_no_fkey(order_status, activation_date, plan, sales_agent_code, sales_agent_name)",
-      )
-      .eq("device_id", device.id)
-      .order("sold_at", { ascending: false }),
+    supabase.from("field_sales").select(SALE_SELECT).eq("device_id", device.id).order("sold_at", { ascending: false }),
   ])
   const sales: SaleRow[] = salesData ?? []
 
@@ -153,7 +148,10 @@ async function ModemDetail({ params }: { params: Promise<{ sn: string }> }) {
           </h1>
           <DeviceStatusBadge status={device.status} />
           {canMarkDamaged ? (
-            <div className="ml-auto">
+            <div className="ml-auto flex flex-wrap gap-2">
+              {device.status === "retur_pelanggan" ? (
+                <InspectDialog sn={device.serial_number} holderName={device.holder?.full_name ?? null} />
+              ) : null}
               <MarkDamagedDialog
                 sn={device.serial_number}
                 userId={profile.id}

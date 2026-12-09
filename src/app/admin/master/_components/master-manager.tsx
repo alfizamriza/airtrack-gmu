@@ -3,30 +3,29 @@
 import * as React from "react"
 import { Loader2, Pencil, Plus, Power, PowerOff } from "lucide-react"
 import { toast } from "sonner"
+import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Field } from "@/components/form/field"
+import { SelectField } from "@/components/form/select-field"
 import { formToObject, useServerForm } from "@/hooks/use-server-form"
 import { formatRupiah } from "@/lib/format"
 import {
   NUMERIC_SETTINGS,
+  WAREHOUSE_AREA_KEY,
+  WA_TEMPLATE_MAX,
   areaSchema,
+  isTextSetting,
   asmSchema,
   materialSchema,
   planSchema,
   settingSchema,
 } from "@/lib/validations/master"
 import type { Tables } from "@/types/database"
-import {
-  saveArea,
-  saveAsm,
-  saveMaterial,
-  savePlan,
-  saveSetting,
-  setPlanActive,
-} from "../actions"
+import { saveArea, saveAsm, saveMaterial, savePlan, saveSetting, setPlanActive } from "../actions"
 import { EntityDialog, type FieldConfig } from "./entity-dialog"
 import { MasterList, type Column } from "./master-list"
 
@@ -54,13 +53,18 @@ const TABS = [
 
 type TabValue = (typeof TABS)[number]["value"]
 
-const AREA_FIELDS: FieldConfig[] = [
-  { name: "name", label: "Nama area", placeholder: "Kabupaten Bireuen" },
-]
+const AREA_FIELDS: FieldConfig[] = [{ name: "name", label: "Nama area", placeholder: "Kabupaten Bireuen" }]
 const ASM_FIELDS: FieldConfig[] = [
   { name: "asm_code", label: "Kode ASM", placeholder: "7000123", mono: true, inputMode: "numeric", half: true },
   { name: "asm_name", label: "Nama ASM", placeholder: "KOTA BANDA ACEH - KHALIDI HD", half: true },
-  { name: "bsm_code", label: "Kode BSM (opsional)", placeholder: "7000122", mono: true, inputMode: "numeric", half: true },
+  {
+    name: "bsm_code",
+    label: "Kode BSM (opsional)",
+    placeholder: "7000122",
+    mono: true,
+    inputMode: "numeric",
+    half: true,
+  },
   { name: "bsm_name", label: "Nama BSM (opsional)", placeholder: "PT GLOBAL MANDIRI USK", half: true },
 ]
 const MATERIAL_FIELDS: FieldConfig[] = [
@@ -128,9 +132,10 @@ function PlanToggle({ plan }: { plan: Plan }) {
   )
 }
 
-function SettingRow({ setting }: { setting: Setting }) {
+function SettingRow({ setting, areas }: { setting: Setting; areas: Area[] }) {
   const { submit, errors, pending } = useServerForm(settingSchema, saveSetting)
   const rule = NUMERIC_SETTINGS[setting.key]
+  const isText = isTextSetting(setting.key)
   const id = `set-${setting.key}`
   const error = errors?.value?.[0]
   return (
@@ -140,28 +145,54 @@ function SettingRow({ setting }: { setting: Setting }) {
         e.preventDefault()
         submit({ ...formToObject(e.currentTarget), key: setting.key })
       }}
-      className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-5 md:flex-row md:items-end md:p-6"
+      className={cn(
+        "flex flex-col gap-4 rounded-3xl border border-border bg-card p-5 md:p-6",
+        !isText && "md:flex-row md:items-end"
+      )}
     >
       <div className="flex flex-1 flex-col gap-1">
         <span className="font-medium text-ink">{setting.description ?? setting.key}</span>
         <span className="font-mono text-[13px] text-muted-foreground">{setting.key}</span>
       </div>
-      <Field
-        id={id}
-        label={rule ? `Nilai (${rule.unit})` : "Nilai"}
-        error={error}
-        className="md:w-48"
-      >
-        <Input
+      {isText ? (
+        <Field
           id={id}
-          name="value"
-          defaultValue={setting.value}
-          inputMode={rule ? "numeric" : undefined}
-          className="tabular-nums"
-          aria-invalid={!!error}
-        />
-      </Field>
-      <Button type="submit" variant="outline" disabled={pending} className="md:mb-0">
+          label="Teks pesan"
+          hint="{nama} = nama pelanggan, {paket} = nama paket, {sales} = nama sales."
+          error={error}
+        >
+          <Textarea
+            id={id}
+            name="value"
+            defaultValue={setting.value}
+            rows={4}
+            maxLength={WA_TEMPLATE_MAX}
+            aria-invalid={!!error}
+          />
+        </Field>
+      ) : setting.key === WAREHOUSE_AREA_KEY ? (
+        <Field id={id} label="Area gudang" error={error} className="md:w-64">
+          <SelectField
+            id={id}
+            name="value"
+            options={areas.map((a) => ({ value: String(a.id), label: a.name }))}
+            defaultValue={setting.value}
+            placeholder="Pilih area"
+          />
+        </Field>
+      ) : (
+        <Field id={id} label={rule ? `Nilai (${rule.unit})` : "Nilai"} error={error} className="md:w-48">
+          <Input
+            id={id}
+            name="value"
+            defaultValue={setting.value}
+            inputMode={rule ? "numeric" : undefined}
+            className="tabular-nums"
+            aria-invalid={!!error}
+          />
+        </Field>
+      )}
+      <Button type="submit" variant="outline" disabled={pending} className={cn("md:mb-0", isText && "md:self-end")}>
         {pending ? <Loader2 className="animate-spin" /> : null}
         Simpan
       </Button>
@@ -174,9 +205,7 @@ export function MasterManager({ data }: { data: MasterData }) {
   const [dialog, setDialog] = React.useState<DialogState>(null)
   const close = React.useCallback(() => setDialog(null), [])
 
-  const areaColumns: Column<Area>[] = [
-    { key: "name", header: "Nama area", cell: (r) => r.name, mobile: "primary" },
-  ]
+  const areaColumns: Column<Area>[] = [{ key: "name", header: "Nama area", cell: (r) => r.name, mobile: "primary" }]
   const asmColumns: Column<Asm>[] = [
     { key: "asm_name", header: "Nama ASM", cell: (r) => r.asm_name, mobile: "primary" },
     {
@@ -218,8 +247,7 @@ export function MasterManager({ data }: { data: MasterData }) {
     {
       key: "status",
       header: "Status",
-      cell: (r) =>
-        r.is_active ? <Badge variant="success">Aktif</Badge> : <Badge variant="neutral">Nonaktif</Badge>,
+      cell: (r) => (r.is_active ? <Badge variant="success">Aktif</Badge> : <Badge variant="neutral">Nonaktif</Badge>),
     },
   ]
 
@@ -247,9 +275,7 @@ export function MasterManager({ data }: { data: MasterData }) {
             columns={areaColumns}
             rowKey={(r) => r.id}
             empty="Belum ada area."
-            actions={(r) => (
-              <EditButton label={`Ubah ${r.name}`} onClick={() => setDialog({ kind: "area", row: r })} />
-            )}
+            actions={(r) => <EditButton label={`Ubah ${r.name}`} onClick={() => setDialog({ kind: "area", row: r })} />}
           />
         </TabsContent>
 
@@ -282,10 +308,7 @@ export function MasterManager({ data }: { data: MasterData }) {
             rowKey={(r) => r.id}
             empty="Belum ada material."
             actions={(r) => (
-              <EditButton
-                label={`Ubah ${r.name}`}
-                onClick={() => setDialog({ kind: "material", row: r })}
-              />
+              <EditButton label={`Ubah ${r.name}`} onClick={() => setDialog({ kind: "material", row: r })} />
             )}
           />
         </TabsContent>
@@ -311,13 +334,13 @@ export function MasterManager({ data }: { data: MasterData }) {
         </TabsContent>
 
         <TabsContent value="pengaturan" className="flex flex-col gap-4">
-          <TabHeader text="Batas dan jeda waktu yang dipakai pemeriksaan otomatis." />
+          <TabHeader text="Batas waktu pemeriksaan otomatis dan template pesan WhatsApp untuk follow-up." />
           {data.settings.length === 0 ? (
             <div className="rounded-3xl border border-border bg-card p-8 text-center text-muted-foreground">
               Belum ada pengaturan.
             </div>
           ) : (
-            data.settings.map((s) => <SettingRow key={s.key} setting={s} />)
+            data.settings.map((s) => <SettingRow key={s.key} setting={s} areas={data.areas} />)
           )}
         </TabsContent>
       </Tabs>
@@ -356,18 +379,12 @@ export function MasterManager({ data }: { data: MasterData }) {
       {dialog?.kind === "material" ? (
         <EntityDialog
           title={dialog.row ? "Ubah material" : "Tambah material"}
-          description={
-            dialog.row ? "Perubahan berlaku untuk semua modem dengan material ini." : undefined
-          }
+          description={dialog.row ? "Perubahan berlaku untuk semua modem dengan material ini." : undefined}
           fields={MATERIAL_FIELDS}
           schema={materialSchema}
           action={saveMaterial}
           id={dialog.row?.id}
-          initial={
-            dialog.row
-              ? { material_code: dialog.row.material_code, name: dialog.row.name }
-              : undefined
-          }
+          initial={dialog.row ? { material_code: dialog.row.material_code, name: dialog.row.name } : undefined}
           onClose={close}
         />
       ) : null}

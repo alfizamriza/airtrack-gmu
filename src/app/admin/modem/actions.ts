@@ -6,9 +6,12 @@ import { createClient } from "@/lib/supabase/server"
 import { fromUnknownError, fromZodError, type ActionResult } from "@/lib/action-result"
 import { DEVICE_STATUS_LABEL, isDeviceStatus } from "@/lib/device-status"
 import { cancelSaleSchema, damagedSchema, type CancelSaleInput, type DamagedInput } from "@/lib/validations/device"
+import { inspectReturnSchema, type InspectReturnInput } from "@/lib/validations/pickup"
 
 function readableStatus(raw: string): string {
-  return raw.replace(/berstatus (\w+)/, (m, s: string) => (isDeviceStatus(s) ? `berstatus ${DEVICE_STATUS_LABEL[s]}` : m))
+  return raw.replace(/berstatus (\w+)/, (m, s: string) =>
+    isDeviceStatus(s) ? `berstatus ${DEVICE_STATUS_LABEL[s]}` : m
+  )
 }
 
 function revalidateDevice(sn: string) {
@@ -57,13 +60,46 @@ export async function cancelSale(input: CancelSaleInput & { sn: string }): Promi
     const { error } = await supabase.rpc("cancel_sale", { p_field_sale_id: id, p_reason: reason })
     if (error) {
       const raw = readableStatus(error.message)
-      if (/Hanya admin/.test(raw)) return { ok: false, message: "Akses ditolak. Hanya admin yang bisa membatalkan penjualan." }
-      if (/sudah dibatalkan|tidak bisa dibatalkan/.test(raw)) return { ok: false, message: `${raw}. Muat ulang halaman.` }
+      if (/Hanya admin/.test(raw))
+        return { ok: false, message: "Akses ditolak. Hanya admin yang bisa membatalkan penjualan." }
+      if (/sudah dibatalkan|tidak bisa dibatalkan/.test(raw))
+        return { ok: false, message: `${raw}. Muat ulang halaman.` }
       return { ok: false, message: "Penjualan gagal dibatalkan. Coba lagi." }
     }
 
     revalidateDevice(String(input.sn))
     return { ok: true, message: "Penjualan dibatalkan. Modem kembali dipegang sales penjual." }
+  } catch (e) {
+    return fromUnknownError(e)
+  }
+}
+
+// F-54: cek fisik modem retur pelanggan (RPC inspect_returned_device).
+// Layak: kembali ke gudang. Tidak layak: rusak. Penjualan aktif pelanggan lama ikut ditutup.
+export async function inspectReturnedDevice(input: InspectReturnInput): Promise<ActionResult> {
+  try {
+    await assertAdmin()
+    const parsed = inspectReturnSchema.safeParse(input)
+    if (!parsed.success) return fromZodError(parsed.error)
+    const { sn, is_ok, note } = parsed.data
+
+    const supabase = await createClient()
+    const { error } = await supabase.rpc("inspect_returned_device", {
+      p_sn: sn,
+      p_is_ok: is_ok,
+      p_note: note || undefined,
+    })
+    if (error) {
+      const raw = readableStatus(error.message)
+      if (/Hanya admin/.test(raw)) return { ok: false, message: "Akses ditolak. Hanya admin yang bisa cek fisik." }
+      if (/bukan retur_pelanggan|tidak ditemukan/.test(raw))
+        return { ok: false, message: `${raw}. Muat ulang halaman.` }
+      return { ok: false, message: "Hasil cek fisik gagal disimpan. Coba lagi." }
+    }
+
+    revalidateDevice(sn)
+    revalidatePath("/admin/penarikan")
+    return { ok: true, message: is_ok ? `SN ${sn} layak, kembali ke gudang.` : `SN ${sn} ditandai rusak.` }
   } catch (e) {
     return fromUnknownError(e)
   }

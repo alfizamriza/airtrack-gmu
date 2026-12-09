@@ -5,12 +5,23 @@ import { AdminNav, type AdminNavBadges } from "@/components/admin/admin-nav"
 import { AdminMobileNav } from "@/components/admin/mobile-nav"
 import { AdminUser } from "@/components/admin/admin-user"
 import { ReconOpenBadge } from "@/components/admin/recon-badge"
+import { PickupPendingBadge, TicketNewBadge } from "@/components/admin/ticket-badge"
 import { ScanLookup } from "@/components/admin/scan-lookup"
 import { LogoutButton } from "@/components/logout-button"
 import { Skeleton } from "@/components/ui/skeleton"
 
 // Badge membaca sesi: masing-masing dibungkus <Suspense>, fallback kosong
 const NAV_BADGES: AdminNavBadges = {
+  "/admin/keluhan": (
+    <Suspense fallback={null}>
+      <TicketNewBadge />
+    </Suspense>
+  ),
+  "/admin/penarikan": (
+    <Suspense fallback={null}>
+      <PickupPendingBadge />
+    </Suspense>
+  ),
   "/admin/rekonsiliasi": (
     <Suspense fallback={null}>
       <ReconOpenBadge />
@@ -22,7 +33,10 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
     <div className="flex min-h-dvh bg-background print:block print:min-h-0 print:bg-card">
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-8 border-r border-border bg-card p-4 md:flex print:hidden!">
-        <Link href="/admin/dashboard" className="rounded-full px-2 pt-2 outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+        <Link
+          href="/admin/dashboard"
+          className="rounded-full px-2 pt-2 outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+        >
           <BrandMark />
         </Link>
         <AdminNav badges={NAV_BADGES} />

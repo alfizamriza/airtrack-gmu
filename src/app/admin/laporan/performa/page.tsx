@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server"
 import { todayWib } from "@/lib/format"
 import { parsePerfReport, periodFromParam, periodLabel } from "@/lib/performance"
 import { PageHeader } from "@/components/page-header"
+import { ReportTabs } from "@/components/admin/report-tabs"
 import { PerformanceReport } from "@/components/report/performance-report"
 import { PrintButton } from "@/components/report/print-button"
 import { PrintHeader } from "@/components/report/print-header"
@@ -119,11 +120,12 @@ async function PerformaContent({ searchParams }: { searchParams: Promise<SearchP
 export default function PerformaPage({ searchParams }: PageProps<"/admin/laporan/performa">) {
   return (
     <>
-      <div className="print:hidden">
+      <div className="flex flex-col gap-4 print:hidden">
         <PageHeader
           title="Laporan performa"
           description="Dashboard Monitoring Tim MORA: target, pencapaian ACT dan AGEN per area dan per sales."
         />
+        <ReportTabs active="performa" />
       </div>
       <Suspense
         fallback={

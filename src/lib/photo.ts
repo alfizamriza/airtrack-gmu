@@ -28,8 +28,32 @@ export async function uploadFieldPhoto(file: File, userId: string, prefix: strin
   const { error } = await supabase.storage
     .from(PHOTO_BUCKET)
     .upload(path, file, { contentType: "image/jpeg", upsert: false })
-  if (error) throw new Error("Foto gagal diunggah. Periksa sinyal, lalu coba lagi.")
+  if (error) {
+    // Tanpa respons HTTP (fetch gagal) = masalah sinyal; form jual bisa menyimpannya ke antrean offline
+    const network =
+      (typeof navigator !== "undefined" && !navigator.onLine) ||
+      error.name === "StorageUnknownError" ||
+      /fetch|network/i.test(error.message)
+    throw new PhotoUploadError("Foto gagal diunggah. Periksa sinyal, lalu coba lagi.", network)
+  }
   return path
+}
+
+export class PhotoUploadError extends Error {
+  constructor(
+    message: string,
+    readonly network: boolean
+  ) {
+    super(message)
+    this.name = "PhotoUploadError"
+  }
+}
+
+// Error karena tidak ada sinyal: unggah foto gagal tanpa respons, atau server action tidak terkirim
+export function isNetworkError(e: unknown): boolean {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return true
+  if (e instanceof PhotoUploadError) return e.network
+  return e instanceof TypeError && /fetch|network|load failed/i.test(e.message)
 }
 
 export function formatKb(bytes: number): string {

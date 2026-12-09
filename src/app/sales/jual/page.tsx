@@ -6,6 +6,7 @@ import { formatRupiah } from "@/lib/format"
 import { BrandMark } from "@/components/brand"
 import { LogoutButton } from "@/components/logout-button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { OfflineQueue } from "./_components/offline-queue"
 import { SellWizard } from "./_components/sell-wizard"
 
 export const metadata: Metadata = { title: "Jual" }
@@ -31,8 +32,8 @@ async function SellLoader() {
   if (plansRes.data.length === 0 || areasRes.data.length === 0) {
     return (
       <p role="alert" className="rounded-3xl bg-warning p-5 text-warning-foreground">
-        {plansRes.data.length === 0 ? "Belum ada paket aktif" : "Belum ada area"}. Hubungi admin untuk melengkapi
-        master data sebelum menjual.
+        {plansRes.data.length === 0 ? "Belum ada paket aktif" : "Belum ada area"}. Hubungi admin untuk melengkapi master
+        data sebelum menjual.
       </p>
     )
   }
@@ -41,15 +42,18 @@ async function SellLoader() {
   const maxAccuracy = Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : DEFAULT_MAX_ACCURACY
 
   return (
-    <SellWizard
-      userId={me.id}
-      maxAccuracy={maxAccuracy}
-      plans={plansRes.data.map((p) => ({
-        value: String(p.id),
-        label: p.price_before_tax != null ? `${p.name} · ${formatRupiah(p.price_before_tax)}` : p.name,
-      }))}
-      areas={areasRes.data.map((a) => ({ value: String(a.id), label: a.name }))}
-    />
+    <>
+      <SellWizard
+        userId={me.id}
+        maxAccuracy={maxAccuracy}
+        plans={plansRes.data.map((p) => ({
+          value: String(p.id),
+          label: p.price_before_tax != null ? `${p.name} · ${formatRupiah(p.price_before_tax)}` : p.name,
+        }))}
+        areas={areasRes.data.map((a) => ({ value: String(a.id), label: a.name }))}
+      />
+      <OfflineQueue userId={me.id} />
+    </>
   )
 }
 

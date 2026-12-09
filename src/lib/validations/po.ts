@@ -1,11 +1,9 @@
 import { z } from "zod"
-import { SN_PATTERN, isValidImei, normalizeCode } from "@/lib/imei"
+import { SN_PATTERN, isValidImei, normalizeCode, normalizeSn } from "@/lib/imei"
 
 export const batchSchema = z.object({
   po_number: z.string().trim().min(1, "Nomor PO wajib diisi.").max(60, "Nomor PO terlalu panjang."),
-  received_at: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Pilih tanggal terima."),
+  received_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pilih tanggal terima."),
   qty_expected: z.coerce
     .number({ error: "Isi jumlah modem yang diharapkan." })
     .int("Jumlah berupa angka bulat.")
@@ -16,17 +14,17 @@ export const batchSchema = z.object({
 
 export const snField = z
   .string()
-  .transform(normalizeCode)
+  .transform(normalizeSn)
   .refine((v) => v.length > 0, "SN kosong. Scan atau ketik SN.")
-  .refine((v) => v.length === 0 || SN_PATTERN.test(v), "SN hanya berisi huruf, angka, atau tanda hubung (4–40 karakter).")
+  .refine(
+    (v) => v.length === 0 || SN_PATTERN.test(v),
+    "SN hanya berisi huruf, angka, atau tanda hubung (4–40 karakter)."
+  )
 
 export const imeiField = z
   .string()
   .transform(normalizeCode)
-  .refine(
-    (v) => v === "" || isValidImei(v),
-    "IMEI harus 15 digit dan lolos cek Luhn. Periksa lagi angkanya."
-  )
+  .refine((v) => v === "" || isValidImei(v), "IMEI harus 15 digit dan lolos cek Luhn. Periksa lagi angkanya.")
 
 export const receiveSchema = z.object({
   batch_id: z.coerce.number().int().positive(),

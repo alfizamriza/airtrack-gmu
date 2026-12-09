@@ -7,8 +7,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Semua rute kecuali aset statis, gambar, dan link publik laporan /r/<token>
-    // (/r/ tidak butuh login; datanya diperiksa lewat token di performance_report_shared)
-    "/((?!_next/static|_next/image|favicon.ico|images/|r/|.*\.(?:svg|png|jpg|jpeg|gif|webp|mp3)$).*)",
+    // Semua rute kecuali aset statis, gambar, link publik laporan /r/<token>, dan manifest + ikon aplikasi
+    // (/r/ tidak butuh login; datanya diperiksa lewat token di performance_report_shared.
+    //  Browser mengambil manifest tanpa cookie, jadi manifest dan ikon harus publik.)
+    "/((?!_next/static|_next/image|favicon.ico|images/|r/|manifest.webmanifest|icon/|apple-icon|.*\.(?:svg|png|jpg|jpeg|gif|webp|mp3)$).*)",
   ],
 }

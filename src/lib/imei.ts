@@ -19,3 +19,9 @@ export const SN_PATTERN = /^[A-Za-z0-9-]{4,40}$/
 export function normalizeCode(raw: string): string {
   return raw.trim().replace(/\s+/g, "")
 }
+
+// SN modem: tanpa spasi dan huruf besar di semua jalur (scan, ketik, impor Excel, laporan).
+// Fungsi DB public.normalize_sn() melakukan hal yang sama.
+export function normalizeSn(raw: string): string {
+  return normalizeCode(raw).toUpperCase()
+}

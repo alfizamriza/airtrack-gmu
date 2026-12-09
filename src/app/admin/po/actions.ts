@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { assertAdmin } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 import { fromUnknownError, fromZodError, type ActionResult } from "@/lib/action-result"
-import { SN_PATTERN, isValidImei, normalizeCode } from "@/lib/imei"
+import { SN_PATTERN, isValidImei, normalizeCode, normalizeSn } from "@/lib/imei"
 import {
   batchSchema,
   importSchema,
@@ -98,7 +98,7 @@ export async function importDevices(
     // Berurutan supaya pengecekan SN/IMEI dobel di database konsisten
     for (const [i, raw] of rows.entries()) {
       const rowNo = i + 2 // baris 1 = header di Excel
-      const sn = normalizeCode(raw.sn)
+      const sn = normalizeSn(raw.sn)
       const imei = normalizeCode(raw.imei)
 
       if (!SN_PATTERN.test(sn)) {

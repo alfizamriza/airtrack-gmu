@@ -3,7 +3,10 @@ import { z } from "zod"
 // Validasi ulang di server untuk baris yang sudah dinormalkan parseReport() di browser
 const code = z.string().max(60).nullable()
 const text = z.string().max(300).nullable()
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable()
+const date = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .nullable()
 const int = z.number().int().min(-2147483648).max(2147483647).nullable()
 
 export const periodField = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-01$/, "Pilih bulan laporan.")
@@ -28,7 +31,7 @@ export const subscriptionRowSchema = z.object({
   delivery_type: text,
   service_activation_date: date,
   activation_date: date,
-  sn_cpe: code,
+  sn_cpe: code.transform((v) => (v ? v.replace(/\s+/g, "").toUpperCase() : v)),
   imsi: code,
   msisdn: code,
 })

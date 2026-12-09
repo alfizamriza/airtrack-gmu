@@ -5,10 +5,14 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   ChartColumn,
+  Contact,
   Database,
   FileUp,
   GitCompareArrows,
   LayoutDashboard,
+  MapPinned,
+  MessageSquareWarning,
+  PackageMinus,
   PackagePlus,
   Router,
   Truck,
@@ -21,9 +25,13 @@ export const ADMIN_NAV = [
   { href: "/admin/modem", label: "Modem", icon: Router },
   { href: "/admin/po", label: "Stok Masuk", icon: PackagePlus },
   { href: "/admin/distribusi", label: "Distribusi", icon: Truck },
+  { href: "/admin/pelanggan", label: "Pelanggan", icon: Contact },
+  { href: "/admin/peta", label: "Peta", icon: MapPinned },
+  { href: "/admin/keluhan", label: "Keluhan", icon: MessageSquareWarning },
+  { href: "/admin/penarikan", label: "Penarikan", icon: PackageMinus },
   { href: "/admin/impor", label: "Impor Laporan", icon: FileUp },
   { href: "/admin/rekonsiliasi", label: "Rekonsiliasi", icon: GitCompareArrows },
-  { href: "/admin/laporan/performa", label: "Laporan Performa", icon: ChartColumn },
+  { href: "/admin/laporan", label: "Laporan", icon: ChartColumn },
   { href: "/admin/sales", label: "Sales", icon: Users },
   { href: "/admin/master", label: "Master", icon: Database },
 ] as const
@@ -54,9 +62,7 @@ function AdminNavList({
             aria-current={active ? "page" : undefined}
             className={cn(
               "flex h-11 items-center gap-3 rounded-full px-4 text-[15px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
-              active
-                ? "bg-tint text-primary-strong"
-                : "text-muted-foreground hover:bg-tint/60 hover:text-ink"
+              active ? "bg-tint text-primary-strong" : "text-muted-foreground hover:bg-tint/60 hover:text-ink"
             )}
           >
             <Icon className="size-5" />

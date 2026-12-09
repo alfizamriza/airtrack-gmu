@@ -42,6 +42,21 @@ Semua langkah sudah diuji pemilik proyek di browser dan dinyatakan lolos.
 | 6 | Cek harian | Tombol "Jalankan cek sekarang" di Rekonsiliasi (`daily_checks`) dengan peringatan bahwa cek juga membuat daftar penarikan modem sewa. Belum ada jadwal `pg_cron`. |
 | 7 | Tampilan terkait | Detail modem: cara penjualan, data laporan (FAB, status order, tanggal aktivasi, sales di laporan) dan tagihan bulan terakhir. Dashboard: kartu "Pengecualian terbuka". |
 
+## Tahap 4: selesai
+
+Semua langkah sudah diuji pemilik proyek di browser dan HP, dan dinyatakan lolos.
+
+| Langkah | Fitur | Isi |
+| --- | --- | --- |
+| 1 | Migrasi | `20261210000000_tahap4_followup_penarikan.sql`: template WA dan setelan baru, policy petugas penarikan, `record_followup` (mau perpanjang), `mark_followup_contact`, `confirm_pickup` / `fail_pickup`, `swap_device`, `daily_checks` (WIB, masa tunggu), view `v_customer_status`, jadwal `pg_cron` 00:00 WIB. |
+| 2 | F-55 s/d F-57 | `/admin/pelanggan` (filter sales/area/ASM, detail, pindah pelanggan ke sales lain dengan riwayat) dan `/sales/pelanggan/[id]` (telepon, peta, tagihan terakhir, riwayat follow-up/keluhan/penarikan). |
+| 3 | F-36 s/d F-40 | `/sales/followup`: tugas hari ini dan mendatang, tombol WhatsApp (template dari Master, nomor `62…`) dan telepon yang mencatat kontak, catat hasil (rating, mau perpanjang, jadwal berikutnya). Kartu tugas di beranda. Menu bawah sales: Beranda, Modem, Jual, Follow-up, Pelanggan. |
+| 4 | F-41 s/d F-47 | Keluhan: form sales (lampu CPE, speedtest, Web GUI, 4 foto; screenshot speedtest wajib untuk "Lambat"), `/admin/keluhan` (filter, baris terlambat, centang banyak lalu Salin eskalasi), detail tiket dengan template eskalasi, ubah status, konfirmasi, tukar unit. Badge tiket baru di menu. Migrasi `20261211000000_tahap4_keluhan_eskalasi.sql`: kolom eskalasi, SN huruf besar di semua jalur (`normalize_sn` + trigger), `reconcile_import` Rent/Buy. |
+| 5 | F-48 s/d F-54 | `/admin/penarikan`: filter status, status tawar perpanjangan, jadwalkan petugas (sales aktif mana pun), batalkan, buka lagi, penarikan manual dari detail pelanggan (catatan "Dibuat manual oleh …"). Petugas: tab Penarikan di Follow-up (scan SN, foto wajib, GPS opsional, tandai gagal) dan kartu di beranda. Cek fisik modem retur di detail modem (`inspect_returned_device`). |
+| 6 | F-31 | `/admin/peta` (filter area/sales/bulan pasang/status/keluhan terbuka) dan tab Peta di `/sales/pelanggan`. Titik berwarna per status, tanda keluhan terbuka, popup ke detail pelanggan. |
+| 7 | F-32 s/d F-35 | Dashboard: stok saat ini, stok per area (rincian per sales dan SN), arus per periode, stok akhir bulan dari snapshot, umur stok. `/admin/laporan/sales`: per sales (kelompok area/ASM), umur stok, ekspor Excel (Per sales, Stok per area, Umur stok). Menu "Laporan" dengan tab Performa \| Per sales. Migrasi `20261212000000_tahap4_stock_snapshots.sql` (tabel `stock_snapshots`, `take_stock_snapshot`, `pg_cron`) dan `20261213000000_tahap4_warehouse_area.sql` (setting `warehouse_area_id`). |
+| 8 | F-23 | Penjualan tanpa sinyal disimpan di IndexedDB (data + foto) dan dikirim otomatis saat online (`src/lib/offline-sales.ts`, `OfflineSync` di layout sales), daftar "Tersimpan di HP" di menu Jual. Manifest dan ikon supaya bisa dipasang di layar utama. Tanpa service worker. |
+
 ## Catatan teknis
 
 ### Pola `io()` dan Suspense
@@ -72,7 +87,7 @@ Aturan lengkap ada di `CLAUDE.md` bagian "Pola komponen server yang membaca sesi
 - Skema dasar ada di `supabase/schema.sql`. Perubahan sesudahnya hanya lewat file baru di `supabase/migrations/`, dijalankan manual oleh pemilik proyek di SQL Editor.
 - `xlsx` dipasang dari CDN SheetJS (0.20.3), bukan dari npm.
 - Tipe DB (`src/types/database.ts`) di-generate ulang dengan `supabase gen types --db-url` setiap skema berubah. Tulis ke file sementara dulu (`> database.tmp.ts && mv ...`), karena redirect langsung mengosongkan file kalau perintahnya gagal.
-- **Perlu dicek:** bagian migrasi `20261209000000` di `database.ts` (`areas.sort_order`, `field_sales.sale_channel`/`agent_name`, `report_periods`, `sales_targets`, `report_share_links`, `performance_report`, `performance_report_shared`, parameter baru `sell_device`, enum `sale_channel`) masih ditulis manual. Generate ulang dari database lalu commit hasilnya; urutan properti hasil generate selalu abjad.
+- `database.ts` sudah di-generate ulang dari database setelah semua migrasi Tahap 4 (tidak ada lagi bagian yang ditulis manual). Format dengan `npx prettier --no-semi --trailing-comma es5 --write src/types/database.ts` dan hapus BOM kalau ada.
 
 ### Distribusi dan penjualan (Tahap 2)
 
@@ -94,11 +109,22 @@ Aturan lengkap ada di `CLAUDE.md` bagian "Pola komponen server yang membaca sesi
 - `sales_beda` hanya muncul kalau SN ada di stok dan dijual sales lain; SN yang tidak ada di stok menjadi `sn_asing`.
 - File contoh laporan ada di `samples/` (berisi data pelanggan, diabaikan git).
 
-## Tertunda untuk Tahap 4
+### Follow-up, keluhan, penarikan, laporan (Tahap 4)
+
+- Jadwal `pg_cron` (UTC): `airtrack-daily-checks` `0 17 * * *` (00:00 WIB) dan `airtrack-stock-snapshot` `5 17 * * *` (00:05 WIB). `take_stock_snapshot()` hanya bekerja pada tanggal 1 WIB dan mengisi bulan sebelumnya; bulan yang lewat tidak diisi mundur.
+- Supabase membatasi satu respons PostgREST 1000 baris. Data yang bisa lebih banyak (peta, laporan per sales, stok per area) diambil per halaman lewat `fetchAll` di `src/lib/report-range.ts`.
+- Batas bulan untuk kolom `timestamptz` dihitung di WIB (`periodBounds`). Membaca jam di Server Component lewat helper (`daysAgoIso`, `daysSince`, `ticketAgeDays`) setelah `createClient()`, karena lint `react-hooks/purity` menolak `Date.now()` langsung.
+- "Terjual (input sales)" = `field_sales.sold_at`, berbeda dengan "Tercapai" di Laporan Performa (tanggal aktivasi MyRepublic). Aktif/Suspended per sales mengikuti keadaan saat ini (`v_customer_status.map_status`).
+- Stok per area: dibawa sales dikelompokkan per `profiles.area_id` pemegang; stok gudang dihitung di area `warehouse_area_id` (diatur di Master).
+- Eskalasi keluhan: SN dari modem yang terpasang (`field_sales.device_id`), CID dan MSISDN dari `subscriptions` atau "-".
+- Penarikan manual tidak membuat follow-up tawar perpanjangan. Catatan penarikan disambung (" · "), tidak ditimpa.
+- Antrean offline disimpan per akun di IndexedDB `mora-offline`. Keluar akun tidak menghapusnya; menghapus data browser akan menghapusnya. `sellDevice` menganggap kiriman ulang berhasil kalau modem sudah terjual oleh sales yang sama ke pelanggan dengan nama dan nomor HP yang sama. Scan SN tetap butuh sinyal.
+- `/manifest.webmanifest`, `/icon/*`, dan `/apple-icon` dikecualikan dari cek login lewat matcher `src/proxy.ts` (browser mengambil manifest tanpa cookie). Warna ikon dari konstanta di `src/lib/roles.ts`.
+- Parser laporan: sel bertipe tanggal Excel selalu ditukar hari dan bulan; teks dibaca `d/m/yy`. Tanggal beda bulan hanya peringatan untuk `activation_date`; baris tanpa FAB dilewati; semua sheet dibaca dan sheet dipilih otomatis sesuai bulan.
+
+## Tertunda
 
 - Waktu alur jual (target di bawah 3 menit) belum dilaporkan. Catat angka di layar sukses dari uji di HP.
-- Jadwal otomatis `daily_checks` lewat `pg_cron` (saat ini hanya tombol manual), dan halaman daftar penarikan modem.
-- Tahap 4: peta pelanggan (F-31), dashboard dan laporan per sales/area + ekspor Excel (F-32 s/d F-35), follow-up dan tombol WhatsApp (F-36 s/d F-40), tiket keluhan (F-41 s/d F-47), penarikan modem sewa (F-48 s/d F-54), pindah pelanggan antar sales (F-57), mode offline/PWA untuk form jual (F-23).
-- Admin: halaman Pelanggan (`/admin/pelanggan`) belum ada; data penjualan saat ini dilihat dari detail modem.
 - Impor Excel stok berjalan berurutan (sekitar 0,1 detik per baris). Untuk 2000 baris bisa melewati batas durasi fungsi Vercel. Perlu dipecah per potongan atau dibuat RPC massal.
-- Sebelum go-live: jalankan `supabase/cleanup-uji.sql`. Data uji Tahap 2 (penjualan, permintaan, modem rusak) yang tidak berasal dari batch `PO-UJI` perlu dibersihkan terpisah. Pastikan env produksi terpasang di Vercel.
+- PWA penuh (service worker, halaman jual bisa dibuka dari nol saat offline) ditunda.
+- Sebelum go-live: jalankan `supabase/cleanup-uji.sql`. Data uji Tahap 2–4 (penjualan, permintaan, modem rusak, tiket, follow-up, penarikan) yang tidak berasal dari batch `PO-UJI` perlu dibersihkan terpisah. Pastikan env produksi terpasang di Vercel.
