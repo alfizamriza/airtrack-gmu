@@ -119,15 +119,19 @@ export function SalesManager({
   areas,
   asms,
   meId,
+  prefill: initialPrefill,
 }: {
   rows: AccountRow[]
   areas: RefOption[]
   asms: RefOption[]
   meId: string
+  // ?kode=&nama= dari laporan performa: form tambah sales langsung terbuka dan terisi
+  prefill?: { code: string; name: string }
 }) {
   const [tab, setTab] = React.useState<"sales" | "admin">("sales")
   const [query, setQuery] = React.useState("")
-  const [dialog, setDialog] = React.useState<DialogState>(null)
+  const [dialog, setDialog] = React.useState<DialogState>(initialPrefill ? { type: "create-sales" } : null)
+  const [prefill, setPrefill] = React.useState(initialPrefill)
   const close = React.useCallback(() => setDialog(null), [])
 
   const counts = React.useMemo(
@@ -168,7 +172,12 @@ export function SalesManager({
           <Button variant="outline" onClick={() => setDialog({ type: "create-admin" })}>
             <ShieldPlus /> Tambah admin
           </Button>
-          <Button onClick={() => setDialog({ type: "create-sales" })}>
+          <Button
+            onClick={() => {
+              setPrefill(undefined)
+              setDialog({ type: "create-sales" })
+            }}
+          >
             <Plus /> Tambah sales
           </Button>
         </div>
@@ -296,10 +305,12 @@ export function SalesManager({
       )}
 
       <CreateSalesDialog
+        key={prefill ? `prefill-${prefill.code}` : "plain"}
         open={dialog?.type === "create-sales"}
         onClose={close}
         areas={areas}
         asms={asms}
+        prefill={prefill}
       />
       <CreateAdminDialog open={dialog?.type === "create-admin"} onClose={close} />
       {dialog?.type === "edit" ? (

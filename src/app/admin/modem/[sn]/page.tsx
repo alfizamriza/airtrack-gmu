@@ -27,7 +27,7 @@ import { DeviceStatusBadge } from "@/components/device-status-badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PHOTO_BUCKET } from "@/lib/photo"
 import { MarkDamagedDialog } from "./_components/mark-damaged-dialog"
-import { SaleCard, type SaleRow } from "./_components/sale-card"
+import { SaleCard, type BillingRow, type SaleRow } from "./_components/sale-card"
 
 export const metadata: Metadata = { title: "Detail modem" }
 
@@ -107,12 +107,24 @@ async function ModemDetail({ params }: { params: Promise<{ sn: string }> }) {
     supabase
       .from("field_sales")
       .select(
-        "id, customer_name, customer_phone, nik_last4, address, village, ownership_type, match_status, sale_status, cancel_reason, sold_at, lat, lng, gps_accuracy_m, location_manual, photo_house_path, photo_device_path, fab_no, plan:plans(name), area:areas(name), sales:profiles!field_sales_sales_id_fkey(full_name, sales_agent_code)",
+        "id, customer_name, customer_phone, nik_last4, address, village, ownership_type, match_status, sale_status, cancel_reason, sold_at, lat, lng, gps_accuracy_m, location_manual, photo_house_path, photo_device_path, fab_no, sale_channel, agent_name, plan:plans(name), area:areas(name), sales:profiles!field_sales_sales_id_fkey(full_name, sales_agent_code), subscription:subscriptions!field_sales_fab_no_fkey(order_status, activation_date, plan, sales_agent_code, sales_agent_name)",
       )
       .eq("device_id", device.id)
       .order("sold_at", { ascending: false }),
   ])
   const sales: SaleRow[] = salesData ?? []
+
+  // Tagihan terbaru per FAB dari laporan bulanan
+  const fabs = [...new Set(sales.map((s) => s.fab_no).filter((f): f is string => !!f))]
+  const billings = new Map<string, BillingRow>()
+  if (fabs.length) {
+    const { data: bills } = await supabase
+      .from("monthly_billings")
+      .select("fab_no, period, service_status, invoice_status, invoice_amount, payment_amount, cpe_status")
+      .in("fab_no", fabs)
+      .order("period", { ascending: false })
+    for (const b of bills ?? []) if (!billings.has(b.fab_no)) billings.set(b.fab_no, b)
+  }
 
   // Foto di bucket privat: signed URL 10 menit (NF-06)
   const photoPaths = [
@@ -214,6 +226,7 @@ async function ModemDetail({ params }: { params: Promise<{ sn: string }> }) {
               sale={s}
               sn={device.serial_number}
               photoUrls={photoUrls}
+              billing={s.fab_no ? billings.get(s.fab_no) : undefined}
               canCancel={s.sale_status === "aktif" && device.status === "terjual"}
             />
           ))}

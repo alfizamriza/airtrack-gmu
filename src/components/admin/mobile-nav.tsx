@@ -5,9 +5,9 @@ import { Menu } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { BrandMark } from "@/components/brand"
-import { AdminNav } from "./admin-nav"
+import { AdminNav, type AdminNavBadges } from "./admin-nav"
 
-export function AdminMobileNav() {
+export function AdminMobileNav({ badges }: { badges?: AdminNavBadges }) {
   const [open, setOpen] = React.useState(false)
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -17,7 +17,7 @@ export function AdminMobileNav() {
       <SheetContent side="left" className="w-72 gap-6 bg-card p-4">
         <SheetTitle className="sr-only">Menu</SheetTitle>
         <BrandMark className="px-2 pt-1" />
-        <AdminNav onNavigate={() => setOpen(false)} />
+        <AdminNav onNavigate={() => setOpen(false)} badges={badges} />
       </SheetContent>
     </Sheet>
   )

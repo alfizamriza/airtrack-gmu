@@ -17,7 +17,7 @@ async function SellLoader() {
   const supabase = await createClient()
   const [plansRes, areasRes, settingRes] = await Promise.all([
     supabase.from("plans").select("id, name, price_before_tax").eq("is_active", true).order("name"),
-    supabase.from("areas").select("id, name").order("name"),
+    supabase.from("areas").select("id, name").order("sort_order").order("name"),
     supabase.from("app_settings").select("value").eq("key", "gps_max_accuracy_m").maybeSingle(),
   ])
 

@@ -95,6 +95,8 @@ export async function sellDevice(
       p_location_manual: v.location_manual,
       p_photo_house_path: v.photo_house_path,
       p_photo_device_path: v.photo_device_path,
+      p_sale_channel: v.sale_channel,
+      p_agent_name: v.sale_channel === "agen" ? v.agent_name : undefined,
     })
     if (error) {
       const raw = error.message

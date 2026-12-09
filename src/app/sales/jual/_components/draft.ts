@@ -15,6 +15,8 @@ export type Customer = {
   area_id: string
   plan_id: string
   ownership_type: "sewa" | "beli"
+  sale_channel: "act" | "agen"
+  agent_name: string
 }
 
 export type Location = { lat: number; lng: number; accuracy: number | null; manual: boolean }
@@ -41,6 +43,8 @@ export const EMPTY_CUSTOMER: Customer = {
   area_id: "",
   plan_id: "",
   ownership_type: "sewa",
+  sale_channel: "act",
+  agent_name: "",
 }
 
 const EVENT = "mora-jual-draft"

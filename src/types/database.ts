@@ -33,17 +33,20 @@ export type Database = {
           created_at: string
           id: number
           name: string
+          sort_order: number
         }
         ComputedFields: never
         Insert: {
           created_at?: string
           id?: never
           name: string
+          sort_order?: number
         }
         Update: {
           created_at?: string
           id?: never
           name?: string
+          sort_order?: number
         }
         Relationships: []
       }
@@ -429,6 +432,7 @@ export type Database = {
       field_sales: {
         Row: {
           address: string
+          agent_name: string | null
           area_id: number | null
           cancel_reason: string | null
           customer_name: string
@@ -447,6 +451,7 @@ export type Database = {
           photo_device_path: string
           photo_house_path: string
           plan_id: number | null
+          sale_channel: Database["public"]["Enums"]["sale_channel"]
           sale_status: Database["public"]["Enums"]["sale_status"]
           sales_id: string
           sold_at: string
@@ -456,6 +461,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           address: string
+          agent_name?: string | null
           area_id?: number | null
           cancel_reason?: string | null
           customer_name: string
@@ -474,6 +480,7 @@ export type Database = {
           photo_device_path: string
           photo_house_path: string
           plan_id?: number | null
+          sale_channel?: Database["public"]["Enums"]["sale_channel"]
           sale_status?: Database["public"]["Enums"]["sale_status"]
           sales_id: string
           sold_at?: string
@@ -482,6 +489,7 @@ export type Database = {
         }
         Update: {
           address?: string
+          agent_name?: string | null
           area_id?: number | null
           cancel_reason?: string | null
           customer_name?: string
@@ -500,6 +508,7 @@ export type Database = {
           photo_device_path?: string
           photo_house_path?: string
           plan_id?: number | null
+          sale_channel?: Database["public"]["Enums"]["sale_channel"]
           sale_status?: Database["public"]["Enums"]["sale_status"]
           sales_id?: string
           sold_at?: string
@@ -967,6 +976,97 @@ export type Database = {
           },
         ]
       }
+      report_periods: {
+        Row: {
+          period: string
+          updated_at: string
+          updated_by: string | null
+          working_days: number
+        }
+        ComputedFields: never
+        Insert: {
+          period: string
+          updated_at?: string
+          updated_by?: string | null
+          working_days: number
+        }
+        Update: {
+          period?: string
+          updated_at?: string
+          updated_by?: string | null
+          working_days?: number
+        }
+        Relationships: []
+      }
+      report_share_links: {
+        Row: {
+          created_at: string
+          created_by: string
+          expires_at: string
+          period: string
+          revoked_at: string | null
+          token: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          period: string
+          revoked_at?: string | null
+          token?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          period?: string
+          revoked_at?: string | null
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_share_links_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sales_targets: {
+        Row: {
+          period: string
+          sales_id: string
+          target: number
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          period: string
+          sales_id: string
+          target: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          period?: string
+          sales_id?: string
+          target?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_targets_sales_id_fkey"
+            columns: ["sales_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stock_batches: {
         Row: {
           created_at: string
@@ -1313,7 +1413,10 @@ export type Database = {
         Returns: undefined
       }
       daily_checks: { Args: Record<PropertyKey, never>; Returns: undefined }
-      handover_devices: { Args: { p_sales_id: string; p_sns: string[] }; Returns: number }
+      handover_devices: {
+        Args: { p_sales_id: string; p_sns: string[] }
+        Returns: number
+      }
       imei_valid: { Args: { p_imei: string }; Returns: boolean }
       inspect_returned_device: {
         Args: { p_is_ok: boolean; p_note?: string; p_sn: string }
@@ -1339,12 +1442,25 @@ export type Database = {
         Args: { p_photo_path: string; p_reason: string; p_sn: string }
         Returns: undefined
       }
-      mark_password_changed: { Args: Record<PropertyKey, never>; Returns: undefined }
+      mark_password_changed: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       receive_device: {
-        Args: { p_batch_id: number; p_imei: string; p_material_id: number; p_sn: string }
+        Args: {
+          p_batch_id: number
+          p_imei: string
+          p_material_id: number
+          p_sn: string
+        }
         Returns: number
       }
-      receive_return: { Args: { p_note?: string; p_sn: string }; Returns: undefined }
+      receive_return: {
+        Args: { p_note?: string; p_sn: string }
+        Returns: undefined
+      }
+      performance_report: { Args: { p_period: string }; Returns: Json }
+      performance_report_shared: { Args: { p_token: string }; Returns: Json }
       reconcile_import: { Args: { p_import_batch_id: number }; Returns: number }
       record_followup: {
         Args: {
@@ -1357,10 +1473,17 @@ export type Database = {
         }
         Returns: undefined
       }
-      request_return: { Args: { p_note?: string; p_sn: string }; Returns: number }
+      request_return: {
+        Args: { p_note?: string; p_sn: string }
+        Returns: number
+      }
       request_transfer: {
         Args: { p_note?: string; p_sn: string; p_to_user: string }
         Returns: number
+      }
+      resolve_recon_issue: {
+        Args: { p_apply?: boolean; p_issue_id: number; p_note: string }
+        Returns: undefined
       }
       respond_transfer: {
         Args: { p_accept: boolean; p_request_id: number }
@@ -1381,12 +1504,17 @@ export type Database = {
           p_photo_device_path: string
           p_photo_house_path: string
           p_plan_id: number
+          p_sale_channel?: Database["public"]["Enums"]["sale_channel"]
+          p_agent_name?: string
           p_sn: string
           p_village: string
         }
         Returns: number
       }
-      setting_int: { Args: { p_default: number; p_key: string }; Returns: number }
+      setting_int: {
+        Args: { p_default: number; p_key: string }
+        Returns: number
+      }
       swap_out_device: {
         Args: { p_field_sale_id: number; p_note: string }
         Returns: undefined
@@ -1395,12 +1523,7 @@ export type Database = {
     Enums: {
       batch_status: "terbuka" | "selesai"
       device_status:
-        | "gudang"
-        | "dibawa"
-        | "terjual"
-        | "aktif"
-        | "retur_pelanggan"
-        | "rusak"
+        "gudang" | "dibawa" | "terjual" | "aktif" | "retur_pelanggan" | "rusak"
       followup_channel: "wa" | "telepon" | "kunjungan"
       followup_result: "respon" | "tidak_respon" | "sudah_bisa" | "belum_bisa"
       followup_status: "terjadwal" | "selesai"
@@ -1424,7 +1547,8 @@ export type Database = {
         | "rusak"
         | "pindah_pelanggan"
       ownership_type: "sewa" | "beli"
-      pickup_status: "perlu_ditarik" | "dijadwalkan" | "ditarik" | "batal" | "gagal"
+      pickup_status:
+        "perlu_ditarik" | "dijadwalkan" | "ditarik" | "batal" | "gagal"
       recon_status: "terbuka" | "selesai"
       recon_type:
         | "sn_asing"
@@ -1434,6 +1558,7 @@ export type Database = {
         | "jenis_beda"
       request_status: "menunggu" | "diterima" | "ditolak" | "batal"
       request_type: "transfer" | "retur"
+      sale_channel: "act" | "agen"
       sale_status: "aktif" | "dibatalkan"
       ticket_category:
         | "wifi_tidak_konek"
@@ -1458,13 +1583,15 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
-> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
   ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
       DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
       Row: infer R
@@ -1483,14 +1610,15 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema["Tables"]
-    | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
-> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
   ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
       Insert: infer I
     }
@@ -1506,14 +1634,15 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    | keyof DefaultSchema["Tables"]
-    | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
-> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
   ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
       Update: infer U
     }
@@ -1529,14 +1658,15 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    | keyof DefaultSchema["Enums"]
-    | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
-> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
   ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
   : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
     ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
@@ -1546,12 +1676,14 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
-> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
   ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
   : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
     ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
@@ -1561,7 +1693,14 @@ export const Constants = {
   public: {
     Enums: {
       batch_status: ["terbuka", "selesai"],
-      device_status: ["gudang", "dibawa", "terjual", "aktif", "retur_pelanggan", "rusak"],
+      device_status: [
+        "gudang",
+        "dibawa",
+        "terjual",
+        "aktif",
+        "retur_pelanggan",
+        "rusak",
+      ],
       followup_channel: ["wa", "telepon", "kunjungan"],
       followup_result: ["respon", "tidak_respon", "sudah_bisa", "belum_bisa"],
       followup_status: ["terjadwal", "selesai"],
@@ -1587,7 +1726,13 @@ export const Constants = {
         "pindah_pelanggan",
       ],
       ownership_type: ["sewa", "beli"],
-      pickup_status: ["perlu_ditarik", "dijadwalkan", "ditarik", "batal", "gagal"],
+      pickup_status: [
+        "perlu_ditarik",
+        "dijadwalkan",
+        "ditarik",
+        "batal",
+        "gagal",
+      ],
       recon_status: ["terbuka", "selesai"],
       recon_type: [
         "sn_asing",
@@ -1598,6 +1743,7 @@ export const Constants = {
       ],
       request_status: ["menunggu", "diterima", "ditolak", "batal"],
       request_type: ["transfer", "retur"],
+      sale_channel: ["act", "agen"],
       sale_status: ["aktif", "dibatalkan"],
       ticket_category: [
         "wifi_tidak_konek",

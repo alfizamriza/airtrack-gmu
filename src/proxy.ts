@@ -7,7 +7,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Semua rute kecuali aset statis dan gambar
-    "/((?!_next/static|_next/image|favicon.ico|images/|.*\.(?:svg|png|jpg|jpeg|gif|webp|mp3)$).*)",
+    // Semua rute kecuali aset statis, gambar, dan link publik laporan /r/<token>
+    // (/r/ tidak butuh login; datanya diperiksa lewat token di performance_report_shared)
+    "/((?!_next/static|_next/image|favicon.ico|images/|r/|.*\.(?:svg|png|jpg|jpeg|gif|webp|mp3)$).*)",
   ],
 }

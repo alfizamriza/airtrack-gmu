@@ -13,7 +13,7 @@ async function MasterContent() {
   const supabase = await createClient()
 
   const [areas, asms, materials, plans, settings] = await Promise.all([
-    supabase.from("areas").select("id, name").order("name"),
+    supabase.from("areas").select("id, name").order("sort_order").order("name"),
     supabase.from("asms").select("id, asm_code, asm_name, bsm_code, bsm_name").order("asm_name"),
     supabase.from("materials").select("id, material_code, name").order("name"),
     supabase

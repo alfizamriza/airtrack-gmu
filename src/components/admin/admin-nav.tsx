@@ -3,7 +3,17 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Database, LayoutDashboard, PackagePlus, Router, Truck, Users } from "lucide-react"
+import {
+  ChartColumn,
+  Database,
+  FileUp,
+  GitCompareArrows,
+  LayoutDashboard,
+  PackagePlus,
+  Router,
+  Truck,
+  Users,
+} from "lucide-react"
 import { cn } from "cn"
 
 export const ADMIN_NAV = [
@@ -11,18 +21,26 @@ export const ADMIN_NAV = [
   { href: "/admin/modem", label: "Modem", icon: Router },
   { href: "/admin/po", label: "Stok Masuk", icon: PackagePlus },
   { href: "/admin/distribusi", label: "Distribusi", icon: Truck },
+  { href: "/admin/impor", label: "Impor Laporan", icon: FileUp },
+  { href: "/admin/rekonsiliasi", label: "Rekonsiliasi", icon: GitCompareArrows },
+  { href: "/admin/laporan/performa", label: "Laporan Performa", icon: ChartColumn },
   { href: "/admin/sales", label: "Sales", icon: Users },
   { href: "/admin/master", label: "Master", icon: Database },
 ] as const
+
+// Badge per menu (contoh: jumlah pengecualian terbuka), dikirim dari Server Component di layout
+export type AdminNavBadges = Partial<Record<(typeof ADMIN_NAV)[number]["href"], React.ReactNode>>
 
 // Daftar menu tanpa hook: bisa diprerender sebagai fallback <Suspense>.
 // Item aktif berupa pill bg-tint text-primary-strong, ikon 20 px (DESIGN.md 5. Navigasi)
 function AdminNavList({
   pathname,
   onNavigate,
+  badges,
 }: {
   pathname: string | null
   onNavigate?: () => void
+  badges?: AdminNavBadges
 }) {
   return (
     <nav aria-label="Menu admin" className="flex flex-col gap-1">
@@ -43,6 +61,7 @@ function AdminNavList({
           >
             <Icon className="size-5" />
             {label}
+            {badges?.[href]}
           </Link>
         )
       })}
@@ -50,17 +69,17 @@ function AdminNavList({
   )
 }
 
-function ActiveAdminNav({ onNavigate }: { onNavigate?: () => void }) {
+function ActiveAdminNav({ onNavigate, badges }: { onNavigate?: () => void; badges?: AdminNavBadges }) {
   const pathname = usePathname()
-  return <AdminNavList pathname={pathname} onNavigate={onNavigate} />
+  return <AdminNavList pathname={pathname} onNavigate={onNavigate} badges={badges} />
 }
 
 // usePathname() membaca URL: wajib di dalam <Suspense> (cacheComponents).
 // Fallback = menu yang sama tanpa penanda aktif.
-export function AdminNav({ onNavigate }: { onNavigate?: () => void }) {
+export function AdminNav({ onNavigate, badges }: { onNavigate?: () => void; badges?: AdminNavBadges }) {
   return (
-    <React.Suspense fallback={<AdminNavList pathname={null} onNavigate={onNavigate} />}>
-      <ActiveAdminNav onNavigate={onNavigate} />
+    <React.Suspense fallback={<AdminNavList pathname={null} onNavigate={onNavigate} badges={badges} />}>
+      <ActiveAdminNav onNavigate={onNavigate} badges={badges} />
     </React.Suspense>
   )
 }

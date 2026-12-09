@@ -66,6 +66,8 @@ const FIELD_ID: Record<keyof Customer, string> = {
   area_id: "c-area",
   plan_id: "c-plan",
   ownership_type: "c-name",
+  sale_channel: "c-name",
+  agent_name: "c-agent",
 }
 
 function mmss(ms: number): string {

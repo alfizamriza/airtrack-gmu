@@ -30,6 +30,9 @@ export const customerSchema = z.object({
   area_id: z.coerce.number({ error: "Pilih area." }).int().positive("Pilih area."),
   plan_id: z.coerce.number({ error: "Pilih paket." }).int().positive("Pilih paket."),
   ownership_type: z.enum(["sewa", "beli"], { error: "Pilih sewa atau beli." }),
+  // ACT = dijual langsung, AGEN = lewat agen/mitra (laporan performa)
+  sale_channel: z.enum(["act", "agen"], { error: "Pilih langsung atau lewat agen." }),
+  agent_name: z.string().trim().max(100, "Nama agen maksimal 100 karakter."),
 })
 
 // F-20: lokasi

@@ -9,8 +9,18 @@ import type { AccountRow } from "./types"
 
 export const metadata: Metadata = { title: "Sales" }
 
-async function SalesData() {
+type SearchParams = Record<string, string | string[] | undefined>
+
+function one(v: string | string[] | undefined): string {
+  return (Array.isArray(v) ? v[0] : v)?.trim() ?? ""
+}
+
+async function SalesData({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const me = await requireProfile("admin")
+  const sp = await searchParams
+  // Dari laporan performa: kode sales tanpa akun -> form tambah sales terisi
+  const code = one(sp.kode).replace(/\D/g, "").slice(0, 20)
+  const prefill = code ? { code, name: one(sp.nama).slice(0, 100) } : undefined
   const supabase = await createClient()
 
   const [profilesRes, summaryRes, areasRes, asmsRes] = await Promise.all([
@@ -21,7 +31,7 @@ async function SalesData() {
       )
       .order("full_name"),
     supabase.from("v_sales_summary").select("sales_id, modem_dipegang"),
-    supabase.from("areas").select("id, name").order("name"),
+    supabase.from("areas").select("id, name").order("sort_order").order("name"),
     supabase.from("asms").select("id, asm_code, asm_name").order("asm_name"),
   ])
 
@@ -46,6 +56,7 @@ async function SalesData() {
     <SalesManager
       rows={rows}
       meId={me.id}
+      prefill={prefill}
       areas={(areasRes.data ?? []).map((a) => ({ value: String(a.id), label: a.name }))}
       asms={(asmsRes.data ?? []).map((a) => ({
         value: String(a.id),
@@ -67,7 +78,7 @@ function SalesSkeleton() {
   )
 }
 
-export default function SalesPage() {
+export default function SalesPage({ searchParams }: PageProps<"/admin/sales">) {
   return (
     <>
       <PageHeader
@@ -75,7 +86,7 @@ export default function SalesPage() {
         description="Kelola akun sales dan admin: tambah, ubah data, reset password, nonaktifkan."
       />
       <Suspense fallback={<SalesSkeleton />}>
-        <SalesData />
+        <SalesData searchParams={searchParams} />
       </Suspense>
     </>
   )

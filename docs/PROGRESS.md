@@ -28,6 +28,20 @@ Semua langkah sudah diuji pemilik proyek di browser dan HP, dan dinyatakan lolos
 | 6 | F-18 s/d F-22 | `/sales/jual`: wizard scan SN, data pelanggan, GPS dengan batas akurasi + peta Leaflet/OSM yang bisa digeser, dua foto terkompres yang langsung diunggah, `sell_device`. Draf di `localStorage`, kirim ulang tanpa foto ulang, pengukuran waktu per bagian. |
 | 7 | Beranda, F-55 | Beranda sales: transfer masuk, modem dipegang, terjual bulan ini. `/sales/pelanggan`: daftar pelanggan sendiri (hanya baca) dengan pencarian. |
 
+## Tahap 3: selesai
+
+Semua langkah sudah diuji pemilik proyek di browser dan dinyatakan lolos.
+
+| Langkah | Fitur | Isi |
+| --- | --- | --- |
+| 1 | Migrasi | `supabase/migrations/20261208000000_tahap3_rekonsiliasi.sql`: `log_movement` dan `add_recon_issue` tidak bisa dipanggil langsung lewat RPC, fungsi `resolve_recon_issue`. |
+| 2 | F-24, F-25 | Parser laporan MyRepublic 32 kolom (`src/lib/report-import.ts`): nama kolom dinormalkan, tanggal teks atau serial Excel, angka panjang jadi teks utuh, nominal "Rp 127.650", bulan dalam teks atau angka. |
+| 3 | F-26, F-27 | `/admin/impor`: baca file di browser, pratinjau (baru, diperbarui, bermasalah, tagihan ditimpa), simpan per 500 baris (`subscriptions` per FAB, `monthly_billings` per FAB + bulan), `reconcile_import`, hasil per jenis pengecualian, riwayat impor. |
+| 4 | F-28 s/d F-30 | `/admin/rekonsiliasi`: filter terbuka/selesai dan per jenis, data penjualan dan laporan berdampingan, selesaikan dengan catatan atau terapkan perbaikan (Sales beda: cocokkan; Sewa/beli beda: ikuti laporan). Badge jumlah terbuka di menu. |
+| 5 | Laporan performa | Migrasi `20261209000000_tahap3_laporan_performa.sql`. Form jual: Langsung / Lewat agen. `/admin/laporan/performa`: kartu ringkasan, performa per area (urutan `areas.sort_order`) dan per sales (bisa diurutkan), atur hari kerja dan target, Unduh PDF (cetak A4 landscape), link publik `/r/<token>` yang bisa dicabut. Baris "Kode tanpa akun" dengan tombol Buat akun. |
+| 6 | Cek harian | Tombol "Jalankan cek sekarang" di Rekonsiliasi (`daily_checks`) dengan peringatan bahwa cek juga membuat daftar penarikan modem sewa. Belum ada jadwal `pg_cron`. |
+| 7 | Tampilan terkait | Detail modem: cara penjualan, data laporan (FAB, status order, tanggal aktivasi, sales di laporan) dan tagihan bulan terakhir. Dashboard: kartu "Pengecualian terbuka". |
+
 ## Catatan teknis
 
 ### Pola `io()` dan Suspense
@@ -58,7 +72,7 @@ Aturan lengkap ada di `CLAUDE.md` bagian "Pola komponen server yang membaca sesi
 - Skema dasar ada di `supabase/schema.sql`. Perubahan sesudahnya hanya lewat file baru di `supabase/migrations/`, dijalankan manual oleh pemilik proyek di SQL Editor.
 - `xlsx` dipasang dari CDN SheetJS (0.20.3), bukan dari npm.
 - Tipe DB (`src/types/database.ts`) di-generate ulang dengan `supabase gen types --db-url` setiap skema berubah. Tulis ke file sementara dulu (`> database.tmp.ts && mv ...`), karena redirect langsung mengosongkan file kalau perintahnya gagal.
-- **Perlu dicek:** isi `database.ts` saat ini adalah hasil generate Tahap 1 ditambah penyesuaian manual sesuai migrasi Tahap 2 (`photo_path`, `cancel_request`, `mark_damaged` 3 parameter). Generate ulang dari database untuk memastikan cocok.
+- **Perlu dicek:** bagian migrasi `20261209000000` di `database.ts` (`areas.sort_order`, `field_sales.sale_channel`/`agent_name`, `report_periods`, `sales_targets`, `report_share_links`, `performance_report`, `performance_report_shared`, parameter baru `sell_device`, enum `sale_channel`) masih ditulis manual. Generate ulang dari database lalu commit hasilnya; urutan properti hasil generate selalu abjad.
 
 ### Distribusi dan penjualan (Tahap 2)
 
@@ -71,10 +85,19 @@ Aturan lengkap ada di `CLAUDE.md` bagian "Pola komponen server yang membaca sesi
 - Draf form jual berisi data pribadi pelanggan. Dihapus setelah berhasil, lewat tombol Buang draf, atau kalau lebih dari 24 jam saat akan dilanjutkan.
 - Peta memakai tile `tile.openstreetmap.org` (gratis, wajib atribusi, ada batas pemakaian wajar). Kalau pemakaian besar, pertimbangkan penyedia tile lain.
 
-## Tertunda untuk Tahap 3 dan 4
+### Rekonsiliasi dan laporan (Tahap 3)
+
+- Hak akses fungsi: migrasi `20261209000000` mencabut EXECUTE dari `anon`/`public` untuk semua fungsi di `public`, lalu memberi `authenticated` secara eksplisit. Satu-satunya fungsi untuk tamu adalah `performance_report_shared`. Default privilege per schema tidak mencabut default global PostgreSQL (EXECUTE ke PUBLIC), jadi **setiap fungsi baru wajib di-revoke eksplisit**, dan tabel baru wajib `revoke all ... from anon`. Jalankan query cek di akhir migrasi tersebut setelah setiap migrasi.
+- Rute `/r/` dikecualikan lewat matcher di `src/proxy.ts`, bukan lewat `PUBLIC_PATHS` (yang mengalihkan user yang sudah login ke beranda).
+- Laporan performa: pencapaian = `subscriptions.activation_date` di bulan itu; pemilik dari `sales_agent_code`; ACT/AGEN dari `field_sales` aktif dengan FAB sama (tidak ada = ACT dan dihitung "belum diinput sales"); hari kerja yang lewat = Senin–Jumat sampai hari ini (WIB), maksimal hari kerja yang diatur; stock tim = posisi saat ini, bukan per periode.
+- `reconcile_import` belum menangani kasus tukar modem (SN berbeda pada FAB yang sama), dan ikut membuat follow-up `reminder_bayar` (data Tahap 4).
+- `sales_beda` hanya muncul kalau SN ada di stok dan dijual sales lain; SN yang tidak ada di stok menjadi `sn_asing`.
+- File contoh laporan ada di `samples/` (berisi data pelanggan, diabaikan git).
+
+## Tertunda untuk Tahap 4
 
 - Waktu alur jual (target di bawah 3 menit) belum dilaporkan. Catat angka di layar sukses dari uji di HP.
-- Tahap 3: impor laporan MyRepublic 32 kolom (F-24 s/d F-27), rekonsiliasi `sn_cpe` dan daftar pengecualian (F-28 s/d F-30), cek harian `pg_cron`.
+- Jadwal otomatis `daily_checks` lewat `pg_cron` (saat ini hanya tombol manual), dan halaman daftar penarikan modem.
 - Tahap 4: peta pelanggan (F-31), dashboard dan laporan per sales/area + ekspor Excel (F-32 s/d F-35), follow-up dan tombol WhatsApp (F-36 s/d F-40), tiket keluhan (F-41 s/d F-47), penarikan modem sewa (F-48 s/d F-54), pindah pelanggan antar sales (F-57), mode offline/PWA untuk form jual (F-23).
 - Admin: halaman Pelanggan (`/admin/pelanggan`) belum ada; data penjualan saat ini dilihat dari detail modem.
 - Impor Excel stok berjalan berurutan (sekitar 0,1 detik per baris). Untuk 2000 baris bisa melewati batas durasi fungsi Vercel. Perlu dipecah per potongan atau dibuat RPC massal.

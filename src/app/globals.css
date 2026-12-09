@@ -136,3 +136,22 @@
     transform: translateY(-8px);
   }
 }
+
+/* Unduh PDF laporan performa: A4 landscape (lihat src/components/report) */
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+}
+
+@media print {
+  html,
+  body {
+    background: var(--card);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  tr,
+  li {
+    break-inside: avoid;
+  }
+}

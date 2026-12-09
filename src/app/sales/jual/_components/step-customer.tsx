@@ -136,6 +136,50 @@ export function StepCustomer({
         </div>
         {errors.ownership_type ? <p className="text-[13px] text-destructive">{errors.ownership_type}</p> : null}
       </fieldset>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-2 text-[13px] font-medium text-muted-foreground">Cara penjualan</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              { v: "act", label: "Langsung", desc: "Dijual sendiri" },
+              { v: "agen", label: "Lewat agen", desc: "Lewat agen/mitra" },
+            ] as const
+          ).map((o) => (
+            <label
+              key={o.v}
+              className={cn(
+                "flex cursor-pointer flex-col gap-0.5 rounded-2xl border-2 px-4 py-3 has-focus-visible:ring-2 has-focus-visible:ring-primary/30",
+                value.sale_channel === o.v ? "border-primary bg-tint" : "border-border bg-card"
+              )}
+            >
+              <input
+                type="radio"
+                name="sale_channel"
+                value={o.v}
+                checked={value.sale_channel === o.v}
+                onChange={() => set("sale_channel", o.v)}
+                className="sr-only"
+              />
+              <span className="font-medium text-ink">{o.label}</span>
+              <span className="text-[13px] text-muted-foreground">{o.desc}</span>
+            </label>
+          ))}
+        </div>
+        {errors.sale_channel ? <p className="text-[13px] text-destructive">{errors.sale_channel}</p> : null}
+      </fieldset>
+      {value.sale_channel === "agen" ? (
+        <Field id="c-agent" label="Nama agen (opsional)" error={errors.agent_name}>
+          <Input
+            id="c-agent"
+            value={value.agent_name}
+            maxLength={100}
+            onChange={(e) => set("agent_name", e.target.value)}
+            autoComplete="off"
+            autoCapitalize="words"
+            aria-invalid={!!errors.agent_name}
+          />
+        </Field>
+      ) : null}
     </div>
   )
 }

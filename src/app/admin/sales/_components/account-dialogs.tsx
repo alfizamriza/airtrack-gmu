@@ -66,16 +66,19 @@ export function CreateSalesDialog({
   onClose,
   areas,
   asms,
+  prefill,
 }: {
   open: boolean
   onClose: () => void
   areas: RefOption[]
   asms: RefOption[]
+  // Dari laporan performa ("Kode tanpa akun" -> Buat akun)
+  prefill?: { code: string; name: string }
 }) {
   const { submit, errors, message, pending, reset } = useServerForm(createSalesSchema, createSales, {
     onSuccess: onClose,
   })
-  const [code, setCode] = React.useState("")
+  const [code, setCode] = React.useState(prefill?.code ?? "")
 
   return (
     <Dialog
@@ -107,7 +110,13 @@ export function CreateSalesDialog({
         >
           <FormMessage message={message} />
           <Field id="cs-name" label="Nama lengkap" error={err(errors, "full_name")}>
-            <Input id="cs-name" name="full_name" autoComplete="off" aria-invalid={!!err(errors, "full_name")} />
+            <Input
+              id="cs-name"
+              name="full_name"
+              autoComplete="off"
+              defaultValue={prefill?.name}
+              aria-invalid={!!err(errors, "full_name")}
+            />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="cs-code" label="Kode sales" error={err(errors, "sales_agent_code")}>

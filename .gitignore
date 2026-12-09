@@ -42,3 +42,6 @@ next-env.d.ts
 
 # supabase cli
 supabase/.temp/
+
+# contoh laporan MyRepublic (berisi data pelanggan, jangan di-commit)
+/samples/

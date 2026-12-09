@@ -7,6 +7,7 @@ import {
   BadgeCheck,
   Boxes,
   CircleDollarSign,
+  GitCompareArrows,
   RotateCcw,
   Truck,
   Warehouse,
@@ -88,9 +89,10 @@ async function StatusCards() {
   // eslint-disable-next-line react-hooks/purity
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
 
-  const [countsRes, newRes] = await Promise.all([
+  const [countsRes, newRes, reconRes] = await Promise.all([
     supabase.from("v_device_status_counts").select("status, total"),
     supabase.from("devices").select("id", { count: "exact", head: true }).gte("created_at", weekAgo),
+    supabase.from("recon_issues").select("id", { count: "exact", head: true }).eq("status", "terbuka"),
   ])
 
   if (countsRes.error) {
@@ -104,6 +106,7 @@ async function StatusCards() {
   const counts = new Map(countsRes.data.map((r) => [r.status, r.total ?? 0]))
   const total = countsRes.data.reduce((sum, r) => sum + (r.total ?? 0), 0)
   const newThisWeek = newRes.count ?? 0
+  const openIssues = reconRes.count ?? 0
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 md:gap-6 xl:grid-cols-4">
@@ -124,6 +127,13 @@ async function StatusCards() {
           href={`/admin/modem?status=${c.status}`}
         />
       ))}
+      <StatCard
+        label="Pengecualian terbuka"
+        value={openIssues}
+        icon={GitCompareArrows}
+        caption={openIssues > 0 ? "Perlu diselesaikan di Rekonsiliasi" : "Semua penjualan sesuai laporan"}
+        href="/admin/rekonsiliasi"
+      />
     </div>
   )
 }
@@ -131,7 +141,7 @@ async function StatusCards() {
 function StatSkeleton() {
   return (
     <div className="grid gap-4 sm:grid-cols-2 md:gap-6 xl:grid-cols-4">
-      {Array.from({ length: 7 }, (_, i) => (
+      {Array.from({ length: 8 }, (_, i) => (
         <Skeleton key={i} className="h-40 rounded-3xl" />
       ))}
     </div>
