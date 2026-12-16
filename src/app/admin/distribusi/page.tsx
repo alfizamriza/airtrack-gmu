@@ -2,10 +2,12 @@ import type { Metadata } from "next"
 import { Suspense } from "react"
 import { requireProfile } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
-import { formatDateTime } from "@/lib/format"
+import { formatDate, formatDateTime } from "@/lib/format"
+import { PHOTO_BUCKET } from "@/lib/photo-bucket"
 import { PageHeader } from "@/components/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
 import { HandoverPanel, type SalesOption } from "./_components/handover-panel"
+import { MoraPanel, type MoraReturnRow } from "./_components/mora-panel"
 import { ReturnPanel } from "./_components/return-panel"
 import { TransferList } from "./_components/transfer-list"
 import { DistribusiTabs } from "./_components/distribusi-tabs"
@@ -19,11 +21,11 @@ function label(p: { full_name: string; sales_agent_code: string | null } | null)
 }
 
 async function DistribusiLoader({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireProfile("admin")
+  const me = await requireProfile("admin")
   const sp = await searchParams
   const supabase = await createClient()
 
-  const [salesRes, summaryRes, requestsRes] = await Promise.all([
+  const [salesRes, summaryRes, requestsRes, countsRes, moraRes] = await Promise.all([
     supabase
       .from("profiles")
       .select("id, full_name, sales_agent_code")
@@ -38,6 +40,15 @@ async function DistribusiLoader({ searchParams }: { searchParams: Promise<Record
       )
       .eq("status", "menunggu")
       .order("created_at", { ascending: true }),
+    supabase.from("v_device_status_counts").select("status, total").in("status", ["retur_pelanggan", "rusak"]),
+    supabase
+      .from("mora_returns")
+      .select(
+        "id, returned_on, receiver_name, device_count, note, photo_path, creator:profiles!mora_returns_created_by_fkey(full_name)"
+      )
+      .order("returned_on", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(20),
   ])
 
   if (salesRes.error || requestsRes.error) {
@@ -64,6 +75,25 @@ async function DistribusiLoader({ searchParams }: { searchParams: Promise<Record
     note: r.note,
     createdAt: formatDateTime(r.created_at),
   })
+  // Riwayat ke Mora: foto tanda terima di bucket privat, signed URL 10 menit
+  const moraRows = moraRes.data ?? []
+  const photoPaths = moraRows.flatMap((m) => (m.photo_path ? [m.photo_path] : []))
+  const photoUrls = new Map<string, string>()
+  if (photoPaths.length) {
+    const { data: signed } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(photoPaths, 600)
+    for (const s of signed ?? []) if (s.path && s.signedUrl) photoUrls.set(s.path, s.signedUrl)
+  }
+  const moraHistory: MoraReturnRow[] = moraRows.map((m) => ({
+    id: m.id,
+    returnedOn: formatDate(m.returned_on),
+    receiver: m.receiver_name,
+    count: m.device_count,
+    note: m.note,
+    by: m.creator?.full_name ?? "-",
+    photoUrl: m.photo_path ? photoUrls.get(m.photo_path) : undefined,
+  }))
+  const moraCount = (countsRes.data ?? []).reduce((n, r) => n + (r.total ?? 0), 0)
+
   const returns = requestsRes.data.filter((r) => r.type === "retur").map(toPending)
   const transfers = requestsRes.data.filter((r) => r.type === "transfer").map(toPending)
 
@@ -75,9 +105,11 @@ async function DistribusiLoader({ searchParams }: { searchParams: Promise<Record
       initialTab={initialTab}
       returCount={returns.length}
       transferCount={transfers.length}
+      moraCount={moraCount}
       handover={<HandoverPanel sales={sales} />}
       retur={<ReturnPanel requests={returns} />}
       transfer={<TransferList requests={transfers} />}
+      mora={<MoraPanel userId={me.id} history={moraHistory} />}
     />
   )
 }
@@ -87,7 +119,7 @@ export default function DistribusiPage({ searchParams }: PageProps<"/admin/distr
     <>
       <PageHeader
         title="Distribusi"
-        description="Serah terima modem ke sales, terima retur ke gudang, dan pantau transfer antar sales."
+        description="Serah terima modem ke sales, terima retur ke gudang, pantau transfer antar sales, dan catat modem yang dikembalikan ke Mora."
       />
       <Suspense
         fallback={

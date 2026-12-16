@@ -886,6 +886,82 @@ export type Database = {
         }
         Relationships: []
       }
+      mora_return_items: {
+        Row: {
+          device_id: number
+          from_status: Database["public"]["Enums"]["device_status"]
+          return_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          device_id: number
+          from_status: Database["public"]["Enums"]["device_status"]
+          return_id: number
+        }
+        Update: {
+          device_id?: number
+          from_status?: Database["public"]["Enums"]["device_status"]
+          return_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mora_return_items_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "devices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mora_return_items_return_id_fkey"
+            columns: ["return_id"]
+            isOneToOne: false
+            referencedRelation: "mora_returns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mora_returns: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          device_count: number
+          id: number
+          note: string | null
+          photo_path: string | null
+          receiver_name: string
+          returned_on: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          device_count?: number
+          id?: never
+          note?: string | null
+          photo_path?: string | null
+          receiver_name: string
+          returned_on: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          device_count?: number
+          id?: never
+          note?: string | null
+          photo_path?: string | null
+          receiver_name?: string
+          returned_on?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mora_returns_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       monthly_billings: {
         Row: {
           cpe_status: string | null
@@ -1839,6 +1915,16 @@ export type Database = {
         Args: { p_accept: boolean; p_request_id: number }
         Returns: undefined
       }
+      return_to_mora: {
+        Args: {
+          p_note?: string
+          p_photo_path?: string
+          p_receiver: string
+          p_returned_on: string
+          p_sns: string[]
+        }
+        Returns: number
+      }
       sell_device: {
         Args: {
           p_address: string
@@ -1884,7 +1970,13 @@ export type Database = {
       agent_recruit_status: "calon" | "terverifikasi" | "ditolak"
       batch_status: "terbuka" | "selesai"
       device_status:
-        "gudang" | "dibawa" | "terjual" | "aktif" | "retur_pelanggan" | "rusak"
+        | "gudang"
+        | "dibawa"
+        | "terjual"
+        | "aktif"
+        | "retur_pelanggan"
+        | "rusak"
+        | "dikembalikan_mora"
       followup_channel: "wa" | "telepon" | "kunjungan"
       followup_result: "respon" | "tidak_respon" | "sudah_bisa" | "belum_bisa"
       followup_status: "terjadwal" | "selesai"
@@ -1907,6 +1999,7 @@ export type Database = {
         | "cek_layak"
         | "rusak"
         | "pindah_pelanggan"
+        | "kembali_mora"
       ownership_type: "sewa" | "beli"
       pickup_status:
         "perlu_ditarik" | "dijadwalkan" | "ditarik" | "batal" | "gagal"
@@ -2062,6 +2155,7 @@ export const Constants = {
         "aktif",
         "retur_pelanggan",
         "rusak",
+        "dikembalikan_mora",
       ],
       followup_channel: ["wa", "telepon", "kunjungan"],
       followup_result: ["respon", "tidak_respon", "sudah_bisa", "belum_bisa"],
@@ -2086,6 +2180,7 @@ export const Constants = {
         "cek_layak",
         "rusak",
         "pindah_pelanggan",
+        "kembali_mora",
       ],
       ownership_type: ["sewa", "beli"],
       pickup_status: [

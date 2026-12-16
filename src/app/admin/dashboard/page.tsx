@@ -8,6 +8,7 @@ import {
   Ban,
   BadgeCheck,
   Boxes,
+  Building2,
   CircleDollarSign,
   Clock,
   GitCompareArrows,
@@ -42,11 +43,22 @@ type SearchParams = Record<string, string | string[] | undefined>
 const STOCK_CARDS: { status: DeviceStatus; icon: LucideIcon; caption: string }[] = [
   { status: "gudang", icon: Warehouse, caption: "Siap diserahkan ke sales" },
   { status: "dibawa", icon: Truck, caption: "Sedang dipegang sales" },
-  { status: "retur_pelanggan", icon: RotateCcw, caption: "Ditarik, perlu cek fisik" },
+  { status: "retur_pelanggan", icon: RotateCcw, caption: "Ditarik, cek fisik atau kembalikan ke Mora" },
   { status: "rusak", icon: Ban, caption: "Tidak bisa dipakai" },
+  { status: "dikembalikan_mora", icon: Building2, caption: "Sudah diserahkan ke kantor Mora" },
 ]
+// Sudah keluar dari stok GMU: tidak ikut "Total modem"
+const OUT_OF_STOCK: DeviceStatus[] = ["dikembalikan_mora"]
 // Urutan baris "Stok akhir" dari snapshot bulanan
-const SNAPSHOT_ORDER: DeviceStatus[] = ["gudang", "dibawa", "terjual", "aktif", "retur_pelanggan", "rusak"]
+const SNAPSHOT_ORDER: DeviceStatus[] = [
+  "gudang",
+  "dibawa",
+  "terjual",
+  "aktif",
+  "retur_pelanggan",
+  "rusak",
+  "dikembalikan_mora",
+]
 
 function one(v: string | string[] | undefined): string {
   return (Array.isArray(v) ? v[0] : v)?.trim() ?? ""
@@ -192,12 +204,15 @@ async function DashboardBody({ searchParams }: { searchParams: Promise<SearchPar
   }
 
   const counts = new Map(countsRes.data.map((r) => [r.status, r.total ?? 0]))
-  const total = countsRes.data.reduce((sum, r) => sum + (r.total ?? 0), 0)
+  const total = countsRes.data.reduce(
+    (sum, r) => sum + (r.status && OUT_OF_STOCK.includes(r.status) ? 0 : (r.total ?? 0)),
+    0
+  )
   const openIssues = reconRes.count ?? 0
   const label = periodLabel(period)
   const snap = snapRes.data ?? []
   const snapCounts = new Map(snap.map((r) => [r.status, r.total]))
-  const snapTotal = snap.reduce((s, r) => s + r.total, 0)
+  const snapTotal = snap.reduce((s, r) => s + (OUT_OF_STOCK.includes(r.status) ? 0 : r.total), 0)
   const stale = staleRes.data ?? []
   const staleCount = staleRes.count ?? 0
   const noGpsByArea = new Map<string, { areaId: number | null; name: string; order: number; total: number }>()
@@ -244,7 +259,13 @@ async function DashboardBody({ searchParams }: { searchParams: Promise<SearchPar
 
       <Section id="stok-kini" title="Stok saat ini" description="Keadaan sekarang, tidak ikut periode.">
         <div className="grid gap-4 sm:grid-cols-2 md:gap-6 xl:grid-cols-3">
-          <StatCard label="Total modem" value={total} icon={Boxes} caption="Semua status" href="/admin/modem" />
+          <StatCard
+            label="Total modem"
+            value={total}
+            icon={Boxes}
+            caption="Tanpa yang dikembalikan ke Mora"
+            href="/admin/modem"
+          />
           {STOCK_CARDS.map((c) => (
             <StatCard
               key={c.status}
@@ -354,7 +375,7 @@ async function DashboardBody({ searchParams }: { searchParams: Promise<SearchPar
           description={`Snapshot otomatis ${formatDateTime(snap[0].taken_at)}.`}
         >
           <div className="grid gap-4 sm:grid-cols-2 md:gap-6 xl:grid-cols-4">
-            <StatCard label="Total modem" value={snapTotal} icon={Boxes} caption="Semua status" />
+            <StatCard label="Total modem" value={snapTotal} icon={Boxes} caption="Tanpa yang dikembalikan ke Mora" />
             {SNAPSHOT_ORDER.map((s) => (
               <StatCard
                 key={s}

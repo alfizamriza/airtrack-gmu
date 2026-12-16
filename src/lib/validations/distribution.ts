@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { PHOTO_PATH_PATTERN } from "@/lib/validations/device"
 import { snField } from "@/lib/validations/po"
 
 // Batas satu kali serah terima. handover_devices berjalan dalam satu transaksi.
@@ -48,3 +49,20 @@ export const requestIdSchema = z.object({ id: z.coerce.number().int().positive()
 
 export type RequestTransferInput = z.input<typeof requestTransferSchema>
 export type RequestReturnInput = z.input<typeof requestReturnSchema>
+
+// Pengembalian modem ke kantor MyRepublic (Mora). return_to_mora berjalan dalam satu transaksi.
+export const MORA_RETURN_MAX = 500
+
+export const moraReturnSchema = z.object({
+  sns: z
+    .array(snField)
+    .min(1, "Scan minimal satu SN.")
+    .max(MORA_RETURN_MAX, `Maksimal ${MORA_RETURN_MAX} SN sekali serah terima.`)
+    .refine((list) => new Set(list).size === list.length, "Ada SN dobel di daftar."),
+  returned_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pilih tanggal pengembalian."),
+  receiver: z.string().trim().min(2, "Tulis nama penerima di kantor Mora.").max(100, "Nama maksimal 100 karakter."),
+  note: z.string().trim().max(300, "Catatan maksimal 300 karakter."),
+  photo_path: z.string().refine((v) => v === "" || PHOTO_PATH_PATTERN.test(v), "Foto belum terunggah."),
+})
+
+export type MoraReturnInput = z.input<typeof moraReturnSchema>

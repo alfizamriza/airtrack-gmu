@@ -8,9 +8,11 @@ import { DEVICE_STATUS_LABEL, isDeviceStatus } from "@/lib/device-status"
 import { snField } from "@/lib/validations/po"
 import {
   handoverSchema,
+  moraReturnSchema,
   receiveReturnSchema,
   respondTransferSchema,
   type HandoverInput,
+  type MoraReturnInput,
   type ReceiveReturnInput,
   type RespondTransferInput,
 } from "@/lib/validations/distribution"
@@ -173,6 +175,88 @@ export async function respondTransfer(input: RespondTransferInput): Promise<Acti
 
     revalidateDistribution()
     return { ok: true, message: accept ? "Transfer disetujui. Pemegang modem sudah berganti." : "Transfer ditolak. Modem tetap di sales asal." }
+  } catch (e) {
+    return fromUnknownError(e)
+  }
+}
+
+export type MoraCandidate = { sn: string; status: string; customer: string | null }
+
+// Cek satu SN sebelum masuk daftar pengembalian ke Mora: hanya Retur pelanggan atau Rusak
+export async function checkMoraSn(input: { code: string }): Promise<ActionResult<MoraCandidate>> {
+  try {
+    await assertAdmin()
+    const parsed = snField.safeParse(input.code)
+    if (!parsed.success) return { ok: false, message: parsed.error.issues[0].message }
+    const code = parsed.data
+
+    const supabase = await createClient()
+    // code hanya berisi huruf, angka, dan tanda hubung (snField), aman untuk filter .or()
+    const { data, error } = await supabase
+      .from("devices")
+      .select("id, serial_number, status")
+      .or(`serial_number.eq.${code},imei.eq.${code}`)
+      .limit(2)
+    if (error) return { ok: false, message: "SN gagal dicek. Coba lagi." }
+
+    const device = data.find((d) => d.serial_number === code) ?? data[0]
+    if (!device) return { ok: false, message: `SN ${code} belum terdaftar. Periksa lagi kodenya.` }
+    if (device.status !== "retur_pelanggan" && device.status !== "rusak") {
+      return {
+        ok: false,
+        message: `SN ${device.serial_number} berstatus ${DEVICE_STATUS_LABEL[device.status]}. Hanya modem Retur pelanggan atau Rusak yang bisa dikembalikan ke Mora.`,
+      }
+    }
+
+    const { data: sale } = await supabase
+      .from("field_sales")
+      .select("customer_name")
+      .eq("device_id", device.id)
+      .eq("sale_status", "aktif")
+      .maybeSingle()
+    return {
+      ok: true,
+      data: { sn: device.serial_number, status: DEVICE_STATUS_LABEL[device.status], customer: sale?.customer_name ?? null },
+    }
+  } catch (e) {
+    return fromUnknownError(e)
+  }
+}
+
+// Serah terima banyak modem ke kantor Mora (RPC return_to_mora, satu transaksi).
+// Kalau satu SN gagal, tidak ada yang tersimpan; pesan menyebut SN yang bermasalah.
+export async function returnToMora(input: MoraReturnInput): Promise<ActionResult<{ count: number }>> {
+  try {
+    const me = await assertAdmin()
+    const parsed = moraReturnSchema.safeParse(input)
+    if (!parsed.success) return fromZodError(parsed.error)
+    const v = parsed.data
+    if (v.photo_path && !v.photo_path.startsWith(`${me.id}/`)) {
+      return { ok: false, message: "Foto tidak valid. Ambil ulang foto." }
+    }
+
+    const supabase = await createClient()
+    const { error } = await supabase.rpc("return_to_mora", {
+      p_sns: v.sns,
+      p_returned_on: v.returned_on,
+      p_receiver: v.receiver,
+      ...(v.note ? { p_note: v.note } : {}),
+      ...(v.photo_path ? { p_photo_path: v.photo_path } : {}),
+    })
+    if (error) {
+      const raw = readableStatus(error.message)
+      if (/Hanya admin/.test(raw)) return { ok: false, message: "Akses ditolak. Hanya admin yang bisa mencatat ini." }
+      if (/masa depan/.test(raw)) return { ok: false, fieldErrors: { returned_on: ["Tanggal tidak boleh di masa depan."] } }
+      if (/penerima/.test(raw)) return { ok: false, fieldErrors: { receiver: ["Tulis nama penerima di kantor Mora."] } }
+      if (/^SN /.test(raw)) {
+        return { ok: false, message: `${raw}. Hapus SN itu dari daftar, lalu simpan lagi. Belum ada modem yang tercatat.` }
+      }
+      return { ok: false, message: "Pengembalian gagal disimpan. Belum ada modem yang tercatat. Coba lagi." }
+    }
+
+    revalidateDistribution()
+    for (const path of ["/admin/pelanggan", "/admin/peta", "/admin/penarikan"]) revalidatePath(path)
+    return { ok: true, data: { count: v.sns.length } }
   } catch (e) {
     return fromUnknownError(e)
   }

@@ -19,16 +19,20 @@ export function DistribusiTabs({
   initialTab,
   returCount,
   transferCount,
+  moraCount,
   handover,
   retur,
   transfer,
+  mora,
 }: {
   initialTab: DistribusiTab
   returCount: number
   transferCount: number
+  moraCount: number // modem Retur pelanggan + Rusak yang belum dikembalikan
   handover: React.ReactNode
   retur: React.ReactNode
   transfer: React.ReactNode
+  mora: React.ReactNode
 }) {
   const [tab, setTab] = React.useState<DistribusiTab>(initialTab)
 
@@ -51,6 +55,9 @@ export function DistribusiTabs({
           <TabsTrigger value="transfer">
             Transfer <Count n={transferCount} />
           </TabsTrigger>
+          <TabsTrigger value="mora">
+            Kembali ke Mora <Count n={moraCount} />
+          </TabsTrigger>
         </TabsList>
       </div>
       {/* keepMounted: daftar scan serah terima tidak hilang saat pindah tab */}
@@ -62,6 +69,9 @@ export function DistribusiTabs({
       </TabsContent>
       <TabsContent value="transfer" keepMounted className="data-hidden:hidden">
         <PanelActiveProvider value={tab === "transfer"}>{transfer}</PanelActiveProvider>
+      </TabsContent>
+      <TabsContent value="mora" keepMounted className="data-hidden:hidden">
+        <PanelActiveProvider value={tab === "mora"}>{mora}</PanelActiveProvider>
       </TabsContent>
     </Tabs>
   )

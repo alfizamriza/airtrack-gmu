@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Ban,
   BadgeCheck,
+  Building2,
   CircleDollarSign,
   MapPin,
   PackagePlus,
@@ -45,6 +46,7 @@ const MOVEMENT_ICON: Record<MovementType, LucideIcon> = {
   cek_layak: ShieldCheck,
   rusak: Ban,
   pindah_pelanggan: UserRoundCog,
+  kembali_mora: Building2,
 }
 
 function InfoItem({ label, children }: { label: string; children: React.ReactNode }) {
