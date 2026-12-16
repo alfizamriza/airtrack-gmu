@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatNumber } from "@/lib/format"
+import { SortButtonHead, useClientSort } from "@/components/table/client-sort"
 import type { AccountRow, RefOption } from "../types"
 import {
   CreateAdminDialog,
@@ -162,6 +163,27 @@ export function SalesManager({
   }, [rows, tab, query])
 
   const isSales = tab === "sales"
+  const { sorted, sort, toggle } = useClientSort(visible, {
+    nama: (r: AccountRow) => r.full_name,
+    email: (r: AccountRow) => r.email,
+    kode: (r: AccountRow) => r.sales_agent_code,
+    area: (r: AccountRow) => r.area_name,
+    asm: (r: AccountRow) => r.asm_label,
+    hp: (r: AccountRow) => r.phone,
+    status: (r: AccountRow) => (r.is_active ? (r.must_change_password ? 1 : 2) : 0),
+    modem: (r: AccountRow) => r.modem_dipegang,
+  })
+  const head = (label: string, key: Parameters<typeof toggle>[0], extra?: { right?: boolean; desc?: boolean }) => (
+    <SortButtonHead
+      label={label}
+      sortKey={key}
+      sort={sort}
+      onSort={toggle}
+      firstDir={extra?.desc ? "desc" : "asc"}
+      align={extra?.right ? "right" : "left"}
+      className={extra?.right ? "text-right" : undefined}
+    />
+  )
 
   return (
     <>
@@ -217,25 +239,25 @@ export function SalesManager({
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>Nama</TableHead>
-                  <TableHead>Email</TableHead>
+                  {head("Nama", "nama")}
+                  {head("Email", "email")}
                   {isSales ? (
                     <>
-                      <TableHead>Kode sales</TableHead>
-                      <TableHead>Area</TableHead>
-                      <TableHead>ASM</TableHead>
+                      {head("Kode sales", "kode")}
+                      {head("Area", "area")}
+                      {head("ASM", "asm")}
                     </>
                   ) : null}
-                  <TableHead>HP</TableHead>
-                  <TableHead>Status</TableHead>
-                  {isSales ? <TableHead className="text-right">Modem dipegang</TableHead> : null}
+                  {head("HP", "hp")}
+                  {head("Status", "status", { desc: true })}
+                  {isSales ? head("Modem dipegang", "modem", { right: true, desc: true }) : null}
                   <TableHead className="w-14">
                     <span className="sr-only">Aksi</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visible.map((r) => (
+                {sorted.map((r) => (
                   <TableRow key={r.id} className={r.is_active ? undefined : "opacity-70"}>
                     <TableCell className="font-medium">
                       {r.full_name}
@@ -277,7 +299,7 @@ export function SalesManager({
 
           {/* HP: daftar kartu kecil */}
           <ul className="flex flex-col gap-3 md:hidden">
-            {visible.map((r) => (
+            {sorted.map((r) => (
               <li
                 key={r.id}
                 className="flex items-start gap-3 rounded-3xl border border-border bg-card p-5"

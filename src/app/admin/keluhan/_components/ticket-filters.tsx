@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { SelectField, type Option } from "@/components/form/select-field"
+import { SortInputs } from "@/components/table/sort-head"
+import type { SortState } from "@/lib/sort"
 
 export type TicketFilterValues = {
   q: string
@@ -18,6 +20,8 @@ export type TicketFilterValues = {
 // F-46: filter status, kategori, area, sales, dan lama terbuka (GET)
 export function TicketFilters({
   values,
+  sort,
+  defaultSort,
   statuses,
   categories,
   areas,
@@ -25,6 +29,8 @@ export function TicketFilters({
   overdueDays,
 }: {
   values: TicketFilterValues
+  sort: SortState
+  defaultSort: SortState
   statuses: Option[]
   categories: Option[]
   areas: Option[]
@@ -47,6 +53,7 @@ export function TicketFilters({
       action="/admin/keluhan"
       className="grid gap-3 rounded-3xl border border-border bg-card p-5 md:grid-cols-3 md:p-6 xl:grid-cols-[minmax(0,1.3fr)_repeat(5,minmax(0,1fr))_auto]"
     >
+      <SortInputs sort={sort} fallback={defaultSort} />
       {field(
         "k-q",
         "Cari nama pelanggan",

@@ -19,6 +19,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { SortHead } from "@/components/table/sort-head"
+import { parseSort, setSortParams, type SortState } from "@/lib/sort"
 import { PickupActions } from "./_components/pickup-actions"
 
 export const metadata: Metadata = { title: "Penarikan" }
@@ -42,9 +44,23 @@ function one(v: string | string[] | undefined): string {
   return (Array.isArray(v) ? v[0] : v)?.trim() ?? ""
 }
 
-function href(status: string, page = 1) {
+const SORT_COLUMNS = {
+  status: "status",
+  jadwal: "scheduled_at",
+  dibuat: "created_at",
+} as const
+type SortKey = keyof typeof SORT_COLUMNS
+const SORT_KEYS = Object.keys(SORT_COLUMNS) as SortKey[]
+
+// Penarikan aktif: paling lama dulu. Lainnya: terbaru dulu.
+function defaultSort(status: string): SortState<SortKey> {
+  return { key: "dibuat", dir: status === "" ? "asc" : "desc" }
+}
+
+function href(status: string, page = 1, sort: SortState = defaultSort(status)) {
   const p = new URLSearchParams()
   if (status) p.set("status", status)
+  setSortParams(p, sort, defaultSort(status))
   if (page > 1) p.set("page", String(page))
   const s = p.toString()
   return s ? `/admin/penarikan?${s}` : "/admin/penarikan"
@@ -67,6 +83,8 @@ async function PickupTable({ searchParams }: { searchParams: Promise<SearchParam
   const status = FILTERS.some((f) => f.value === statusParam) ? statusParam : ""
   const page = Math.max(1, Number.parseInt(one(sp.page), 10) || 1)
   const from = (page - 1) * PAGE_SIZE
+  const sort = parseSort(sp, SORT_KEYS, defaultSort(status))
+  const sortHref = (next: SortState<SortKey>) => href(status, 1, next)
 
   let query = supabase
     .from("device_pickups")
@@ -74,8 +92,8 @@ async function PickupTable({ searchParams }: { searchParams: Promise<SearchParam
       "id, status, reason, note, scheduled_at, picked_at, hold_until, created_at, photo_path, assigned_to, assignee:profiles!device_pickups_assigned_to_fkey(full_name), device:devices!device_pickups_device_id_fkey(serial_number, status), field_sale:field_sales!device_pickups_field_sale_id_fkey(id, customer_name, address, village, area:areas(name), sales:profiles!field_sales_sales_id_fkey(full_name))",
       { count: "exact" }
     )
-    .order("created_at", { ascending: status === "" })
-    .order("id", { ascending: status === "" })
+    .order(SORT_COLUMNS[sort.key], { ascending: sort.dir === "asc", nullsFirst: false })
+    .order("id", { ascending: sort.dir === "asc" })
     .range(from, from + PAGE_SIZE - 1)
   if (status === "") query = query.in("status", ACTIVE)
   else if (status !== "semua") query = query.eq("status", status as PickupStatus)
@@ -237,11 +255,11 @@ async function PickupTable({ searchParams }: { searchParams: Promise<SearchParam
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>Pelanggan</TableHead>
+                  <SortHead label="Pelanggan (dibuat)" sortKey="dibuat" sort={sort} href={sortHref} firstDir="desc" />
                   <TableHead>SN</TableHead>
-                  <TableHead>Status</TableHead>
+                  <SortHead label="Status" sortKey="status" sort={sort} href={sortHref} />
                   <TableHead>Tawar perpanjangan</TableHead>
-                  <TableHead>Petugas &amp; jadwal</TableHead>
+                  <SortHead label="Petugas & jadwal" sortKey="jadwal" sort={sort} href={sortHref} />
                   <TableHead className="text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
@@ -323,7 +341,7 @@ async function PickupTable({ searchParams }: { searchParams: Promise<SearchParam
           {pages > 1 ? (
             <nav aria-label="Halaman" className="flex items-center justify-between gap-2">
               {page > 1 ? (
-                <Button variant="outline" render={<Link href={href(status, page - 1)} />} nativeButton={false}>
+                <Button variant="outline" render={<Link href={href(status, page - 1, sort)} />} nativeButton={false}>
                   <ChevronLeft /> Sebelumnya
                 </Button>
               ) : (
@@ -333,7 +351,7 @@ async function PickupTable({ searchParams }: { searchParams: Promise<SearchParam
                 {page} / {pages}
               </span>
               {page < pages ? (
-                <Button variant="outline" render={<Link href={href(status, page + 1)} />} nativeButton={false}>
+                <Button variant="outline" render={<Link href={href(status, page + 1, sort)} />} nativeButton={false}>
                   Berikutnya <ChevronRight />
                 </Button>
               ) : (

@@ -15,6 +15,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { MiniStat, PctCell } from "./report-cells"
 import { SalesTable } from "./sales-table"
+import { AreaTable } from "./area-table"
 
 function StatCard({
   label,
@@ -43,28 +44,6 @@ function StatCard({
       </span>
       {caption ? <span className="text-[13px] text-muted-foreground">{caption}</span> : null}
     </div>
-  )
-}
-
-const th = "h-10 px-3 text-left align-middle text-[13px] font-medium whitespace-nowrap text-muted-foreground"
-const td = "h-12 px-3 align-middle whitespace-nowrap tabular-nums print:h-7"
-
-function AreaCells({ c, wd, monthProgress }: { c: PerfCounts; wd: number; monthProgress: number }) {
-  const m = metrics(c, wd)
-  return (
-    <>
-      <td className={cn(td, "text-right")}>{formatNumber(c.target_days)}</td>
-      <td className={cn(td, "text-right")}>{formatNumber(c.achieved_days)}</td>
-      <td className={cn(td, "text-right")}>
-        <PctCell pct={m.pct} monthProgress={monthProgress} />
-      </td>
-      <td className={cn(td, "text-right")}>{formatGap(m.gap)}</td>
-      <td className={cn(td, "text-right")}>{formatNumber(c.act)}</td>
-      <td className={cn(td, "text-right")}>{formatNumber(c.agen)}</td>
-      <td className={cn(td, "text-right")}>{formatNumber(m.total)}</td>
-      <td className={cn(td, "text-right")}>{formatDec(m.avg)}</td>
-      <td className={cn(td, "text-right")}>{c.stock > 0 ? formatNumber(c.stock) : "-"}</td>
-    </>
   )
 }
 
@@ -128,36 +107,7 @@ export function PerformanceReport({ report, admin }: { report: PerfReport; admin
           01 Performa setiap area
         </h2>
         <div className="hidden overflow-x-auto rounded-3xl border border-border bg-card md:block print:block print:rounded-xl">
-          <table className="w-full text-sm print:text-[11px]">
-            <thead className="border-b border-border">
-              <tr>
-                <th className={th}>Area</th>
-                <th className={cn(th, "text-right")}>Target (hari)</th>
-                <th className={cn(th, "text-right")}>Hari tercapai</th>
-                <th className={cn(th, "text-right")}>Capaian</th>
-                <th className={cn(th, "text-right")}>Gap (hari)</th>
-                <th className={cn(th, "text-right")}>Total ACT</th>
-                <th className={cn(th, "text-right")}>Total AGEN</th>
-                <th className={cn(th, "text-right")}>Total pencapaian</th>
-                <th className={cn(th, "text-right")}>Rata-rata/hari</th>
-                <th className={cn(th, "text-right")}>Stock tim</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.areas.map((a) => (
-                <tr key={a.area_id ?? "none"} className="border-b border-border last:border-0">
-                  <td className={cn(td, "font-medium text-ink")}>{a.name}</td>
-                  <AreaCells c={a} wd={wd} monthProgress={monthProgress} />
-                </tr>
-              ))}
-            </tbody>
-            <tfoot className="border-t-2 border-border bg-tint font-semibold text-ink">
-              <tr>
-                <td className={td}>TOTAL GMU</td>
-                <AreaCells c={total} wd={wd} monthProgress={monthProgress} />
-              </tr>
-            </tfoot>
-          </table>
+          <AreaTable areas={report.areas} total={total} wd={wd} monthProgress={monthProgress} />
         </div>
 
         <ul className="flex flex-col gap-3 md:hidden print:hidden">

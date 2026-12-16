@@ -28,6 +28,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { PHOTO_BUCKET } from "@/lib/photo"
 import { InspectDialog } from "./_components/inspect-dialog"
 import { MarkDamagedDialog } from "./_components/mark-damaged-dialog"
+import { RecordPickupDialog } from "./_components/record-pickup-dialog"
 import { SALE_SELECT, SaleCard, type BillingRow, type SaleRow } from "./_components/sale-card"
 
 export const metadata: Metadata = { title: "Detail modem" }
@@ -132,6 +133,9 @@ async function ModemDetail({ params }: { params: Promise<{ sn: string }> }) {
     for (const s of signed ?? []) if (s.path && s.signedUrl) photoUrls.set(s.path, s.signedUrl)
   }
   const canMarkDamaged = ["gudang", "dibawa", "retur_pelanggan"].includes(device.status)
+  // Modem di pelanggan yang ternyata sudah ditarik tanpa lewat sales
+  const activeSale = sales.find((s) => s.sale_status === "aktif")
+  const canRecordPickup = (device.status === "aktif" || device.status === "terjual") && !!activeSale
 
   return (
     <>
@@ -147,16 +151,25 @@ async function ModemDetail({ params }: { params: Promise<{ sn: string }> }) {
             {device.serial_number}
           </h1>
           <DeviceStatusBadge status={device.status} />
-          {canMarkDamaged ? (
+          {canMarkDamaged || canRecordPickup ? (
             <div className="ml-auto flex flex-wrap gap-2">
+              {canRecordPickup ? (
+                <RecordPickupDialog
+                  sn={device.serial_number}
+                  userId={profile.id}
+                  customerName={activeSale?.customer_name ?? null}
+                />
+              ) : null}
               {device.status === "retur_pelanggan" ? (
                 <InspectDialog sn={device.serial_number} holderName={device.holder?.full_name ?? null} />
               ) : null}
-              <MarkDamagedDialog
-                sn={device.serial_number}
-                userId={profile.id}
-                holderName={device.holder?.full_name ?? null}
-              />
+              {canMarkDamaged ? (
+                <MarkDamagedDialog
+                  sn={device.serial_number}
+                  userId={profile.id}
+                  holderName={device.holder?.full_name ?? null}
+                />
+              ) : null}
             </div>
           ) : null}
         </div>

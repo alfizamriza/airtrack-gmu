@@ -10,6 +10,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { SortButtonHead, useClientSort } from "@/components/table/client-sort"
+import type { SortDir } from "@/lib/sort"
 
 export type Column<T> = {
   key: string
@@ -18,6 +20,9 @@ export type Column<T> = {
   className?: string
   // Tampil di kartu HP sebagai judul (primary) atau baris kecil (secondary)
   mobile?: "primary" | "secondary" | "hidden"
+  // Diisi = kolom bisa diurutkan dengan klik judul
+  sortValue?: (row: T) => unknown
+  sortFirstDir?: SortDir
 }
 
 // Tabel di desktop, daftar kartu di HP (DESIGN.md 5. Tabel)
@@ -34,6 +39,11 @@ export function MasterList<T>({
   actions: (row: T) => React.ReactNode
   empty: string
 }) {
+  const accessors = Object.fromEntries(
+    columns.filter((c) => c.sortValue).map((c) => [c.key, c.sortValue!])
+  ) as Record<string, (row: T) => unknown>
+  const { sorted, sort, toggle } = useClientSort(rows, accessors)
+
   if (rows.length === 0) {
     return (
       <div className="rounded-3xl border border-border bg-card p-8 text-center text-muted-foreground">
@@ -48,18 +58,31 @@ export function MasterList<T>({
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              {columns.map((c) => (
-                <TableHead key={c.key} className={c.className}>
-                  {c.header}
-                </TableHead>
-              ))}
+              {columns.map((c) =>
+                c.sortValue ? (
+                  <SortButtonHead
+                    key={c.key}
+                    label={c.header}
+                    sortKey={c.key}
+                    sort={sort}
+                    onSort={toggle}
+                    firstDir={c.sortFirstDir}
+                    className={c.className}
+                    align={c.className?.includes("text-right") ? "right" : "left"}
+                  />
+                ) : (
+                  <TableHead key={c.key} className={c.className}>
+                    {c.header}
+                  </TableHead>
+                )
+              )}
               <TableHead className="w-px">
                 <span className="sr-only">Aksi</span>
               </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((r) => (
+            {sorted.map((r) => (
               <TableRow key={rowKey(r)}>
                 {columns.map((c) => (
                   <TableCell key={c.key} className={c.className}>
@@ -76,7 +99,7 @@ export function MasterList<T>({
       </div>
 
       <ul className="flex flex-col gap-3 md:hidden">
-        {rows.map((r) => (
+        {sorted.map((r) => (
           <li
             key={rowKey(r)}
             className="flex items-start gap-3 rounded-3xl border border-border bg-card p-5"

@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { SortHead } from "@/components/table/sort-head"
+import { parseSort, setSortParams, type SortState } from "@/lib/sort"
 import { CustomerFilters, type CustomerFilterValues } from "./_components/customer-filters"
 
 export const metadata: Metadata = { title: "Pelanggan" }
@@ -33,9 +35,20 @@ function sanitizeSearch(q: string): string {
     .slice(0, 60)
 }
 
-function pageHref(v: CustomerFilterValues, page: number) {
+const SORT_COLUMNS = {
+  pelanggan: "customer_name",
+  sn: "serial_number",
+  status: "map_status",
+  dipasang: "sold_at",
+} as const
+type SortKey = keyof typeof SORT_COLUMNS
+const SORT_KEYS = Object.keys(SORT_COLUMNS) as SortKey[]
+const DEFAULT_SORT: SortState<SortKey> = { key: "dipasang", dir: "desc" }
+
+function pageHref(v: CustomerFilterValues, page: number, sort: SortState = DEFAULT_SORT) {
   const p = new URLSearchParams()
   for (const [k, val] of Object.entries(v)) if (val) p.set(k, val)
+  setSortParams(p, sort, DEFAULT_SORT)
   if (page > 1) p.set("page", String(page))
   const s = p.toString()
   return s ? `/admin/pelanggan?${s}` : "/admin/pelanggan"
@@ -56,6 +69,8 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
     asm: /^\d+$/.test(one(sp.asm)) ? one(sp.asm) : "",
     status: isMapStatus(one(sp.status)) ? one(sp.status) : "",
   }
+  const sort = parseSort(sp, SORT_KEYS, DEFAULT_SORT)
+  const sortHref = (next: SortState<SortKey>) => pageHref(values, 1, next)
   const page = Math.max(1, Number.parseInt(one(sp.page), 10) || 1)
   const from = (page - 1) * PAGE_SIZE
 
@@ -76,8 +91,8 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
         count: "exact",
       }
     )
-    .order("sold_at", { ascending: false })
-    .order("field_sale_id", { ascending: false })
+    .order(SORT_COLUMNS[sort.key], { ascending: sort.dir === "asc", nullsFirst: false })
+    .order("field_sale_id", { ascending: sort.dir === "asc" })
     .range(from, from + PAGE_SIZE - 1)
 
   if (values.q) {
@@ -110,6 +125,8 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
     <>
       <CustomerFilters
         values={values}
+        sort={sort}
+        defaultSort={DEFAULT_SORT}
         sales={[
           { value: "", label: "Semua sales" },
           { value: "none", label: NO_SALES_LABEL },
@@ -148,12 +165,12 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>Pelanggan</TableHead>
-                  <TableHead>SN</TableHead>
+                  <SortHead label="Pelanggan" sortKey="pelanggan" sort={sort} href={sortHref} />
+                  <SortHead label="SN" sortKey="sn" sort={sort} href={sortHref} />
                   <TableHead>Sales</TableHead>
                   <TableHead>Area</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Dipasang</TableHead>
+                  <SortHead label="Status" sortKey="status" sort={sort} href={sortHref} />
+                  <SortHead label="Dipasang" sortKey="dipasang" sort={sort} href={sortHref} firstDir="desc" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -174,7 +191,9 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
                       </TableCell>
                       <TableCell className="font-mono tabular-nums">{c.serial_number}</TableCell>
                       <TableCell>
-                        {c.sales_id ? (nameById.get(c.sales_id) ?? "-") : (
+                        {c.sales_id ? (
+                          (nameById.get(c.sales_id) ?? "-")
+                        ) : (
                           <span className="text-muted-foreground">{NO_SALES_LABEL}</span>
                         )}
                       </TableCell>
@@ -229,7 +248,11 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
           {pages > 1 ? (
             <nav aria-label="Halaman" className="flex items-center justify-between gap-2">
               {page > 1 ? (
-                <Button variant="outline" render={<Link href={pageHref(values, page - 1)} />} nativeButton={false}>
+                <Button
+                  variant="outline"
+                  render={<Link href={pageHref(values, page - 1, sort)} />}
+                  nativeButton={false}
+                >
                   <ChevronLeft /> Sebelumnya
                 </Button>
               ) : (
@@ -239,7 +262,11 @@ async function CustomerTable({ searchParams }: { searchParams: Promise<SearchPar
                 {page} / {pages}
               </span>
               {page < pages ? (
-                <Button variant="outline" render={<Link href={pageHref(values, page + 1)} />} nativeButton={false}>
+                <Button
+                  variant="outline"
+                  render={<Link href={pageHref(values, page + 1, sort)} />}
+                  nativeButton={false}
+                >
                   Berikutnya <ChevronRight />
                 </Button>
               ) : (

@@ -1742,6 +1742,10 @@ export type Database = {
         Returns: number
       }
       imei_valid: { Args: { p_imei: string }; Returns: boolean }
+      admin_record_pickup: {
+        Args: { p_note: string; p_photo_path?: string; p_picked_on: string; p_sn: string }
+        Returns: undefined
+      }
       inspect_returned_device: {
         Args: { p_is_ok: boolean; p_note?: string; p_sn: string }
         Returns: undefined

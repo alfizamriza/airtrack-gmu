@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { SortHead } from "@/components/table/sort-head"
+import { parseSort, setSortParams, type SortState } from "@/lib/sort"
 import { ReviewActions } from "./_components/review-actions"
 
 export const metadata: Metadata = { title: "Agen" }
@@ -30,9 +32,24 @@ function one(v: string | string[] | undefined): string {
   return (Array.isArray(v) ? v[0] : v)?.trim() ?? ""
 }
 
-function href(status: string, page = 1) {
+const SORT_COLUMNS = {
+  agen: "agent_name",
+  dicatat: "recruited_at",
+  status: "status",
+  diperbarui: "updated_at",
+} as const
+type SortKey = keyof typeof SORT_COLUMNS
+const SORT_KEYS = Object.keys(SORT_COLUMNS) as SortKey[]
+
+// Antrean verifikasi: paling lama dulu. Lainnya: terbaru diperbarui dulu.
+function defaultSort(status: string): SortState<SortKey> {
+  return status === "" ? { key: "dicatat", dir: "asc" } : { key: "diperbarui", dir: "desc" }
+}
+
+function href(status: string, page = 1, sort: SortState = defaultSort(status)) {
   const p = new URLSearchParams()
   if (status) p.set("status", status)
+  setSortParams(p, sort, defaultSort(status))
   if (page > 1) p.set("page", String(page))
   const s = p.toString()
   return s ? `/admin/agen?${s}` : "/admin/agen"
@@ -50,6 +67,8 @@ async function RecruitTable({ searchParams }: { searchParams: Promise<SearchPara
   const page = Math.max(1, Number.parseInt(one(sp.page), 10) || 1)
   const from = (page - 1) * PAGE_SIZE
   const waitingView = status === ""
+  const sort = parseSort(sp, SORT_KEYS, defaultSort(status))
+  const sortHref = (next: SortState<SortKey>) => href(status, 1, next)
 
   let query = supabase
     .from("agent_recruits")
@@ -57,9 +76,8 @@ async function RecruitTable({ searchParams }: { searchParams: Promise<SearchPara
       "id, agent_name, agent_phone, note, status, recruited_at, verified_at, area:areas(name), sales:profiles!agent_recruits_sales_id_fkey(full_name, sales_agent_code), verifier:profiles!agent_recruits_verified_by_fkey(full_name)",
       { count: "exact" }
     )
-    // Antrean verifikasi: paling lama dulu. Lainnya: terbaru dulu.
-    .order(waitingView ? "recruited_at" : "updated_at", { ascending: waitingView })
-    .order("id", { ascending: waitingView })
+    .order(SORT_COLUMNS[sort.key], { ascending: sort.dir === "asc" })
+    .order("id", { ascending: sort.dir === "asc" })
     .range(from, from + PAGE_SIZE - 1)
   if (waitingView) query = query.eq("status", "calon")
   else if (status !== "semua") query = query.eq("status", status as AgentRecruitStatus)
@@ -130,10 +148,10 @@ async function RecruitTable({ searchParams }: { searchParams: Promise<SearchPara
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>Agen</TableHead>
+                  <SortHead label="Agen" sortKey="agen" sort={sort} href={sortHref} />
                   <TableHead>Sales</TableHead>
-                  <TableHead>Dicatat</TableHead>
-                  <TableHead>Status</TableHead>
+                  <SortHead label="Dicatat" sortKey="dicatat" sort={sort} href={sortHref} firstDir="desc" />
+                  <SortHead label="Status" sortKey="status" sort={sort} href={sortHref} />
                   <TableHead className="text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
@@ -184,7 +202,7 @@ async function RecruitTable({ searchParams }: { searchParams: Promise<SearchPara
           {pages > 1 ? (
             <nav aria-label="Halaman" className="flex items-center justify-between gap-2">
               {page > 1 ? (
-                <Button variant="outline" render={<Link href={href(status, page - 1)} />} nativeButton={false}>
+                <Button variant="outline" render={<Link href={href(status, page - 1, sort)} />} nativeButton={false}>
                   <ChevronLeft /> Sebelumnya
                 </Button>
               ) : (
@@ -194,7 +212,7 @@ async function RecruitTable({ searchParams }: { searchParams: Promise<SearchPara
                 {page} / {pages}
               </span>
               {page < pages ? (
-                <Button variant="outline" render={<Link href={href(status, page + 1)} />} nativeButton={false}>
+                <Button variant="outline" render={<Link href={href(status, page + 1, sort)} />} nativeButton={false}>
                   Berikutnya <ChevronRight />
                 </Button>
               ) : (

@@ -6,6 +6,8 @@ import { requireProfile } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
 import { DEVICE_STATUS_LABEL, DEVICE_STATUSES, isDeviceStatus } from "@/lib/device-status"
 import { formatDateTime, formatNumber } from "@/lib/format"
+import { parseSort, setSortParams, type SortState } from "@/lib/sort"
+import { SortHead } from "@/components/table/sort-head"
 import { PageHeader } from "@/components/page-header"
 import { DeviceStatusBadge } from "@/components/device-status-badge"
 import { Button } from "@/components/ui/button"
@@ -37,12 +39,23 @@ function sanitizeSearch(q: string): string {
   return q.replace(/[^A-Za-z0-9-]/g, "").slice(0, 40)
 }
 
-function pageHref(values: ModemFilterValues, page: number) {
+const SORT_COLUMNS = {
+  sn: "serial_number",
+  imei: "imei",
+  status: "status",
+  diperbarui: "updated_at",
+} as const
+type SortKey = keyof typeof SORT_COLUMNS
+const SORT_KEYS = Object.keys(SORT_COLUMNS) as SortKey[]
+const DEFAULT_SORT: SortState<SortKey> = { key: "diperbarui", dir: "desc" }
+
+function pageHref(values: ModemFilterValues, page: number, sort: SortState = DEFAULT_SORT) {
   const p = new URLSearchParams()
   if (values.q) p.set("q", values.q)
   if (values.status) p.set("status", values.status)
   if (values.holder) p.set("holder", values.holder)
   if (values.batch) p.set("batch", values.batch)
+  setSortParams(p, sort, DEFAULT_SORT)
   if (page > 1) p.set("page", String(page))
   const s = p.toString()
   return s ? `/admin/modem?${s}` : "/admin/modem"
@@ -59,8 +72,10 @@ async function ModemList({ searchParams }: { searchParams: Promise<SearchParams>
     holder: one(sp.holder),
     batch: /^\d+$/.test(one(sp.batch)) ? one(sp.batch) : "",
   }
+  const sort = parseSort(sp, SORT_KEYS, DEFAULT_SORT)
   const page = Math.max(1, Number.parseInt(one(sp.page), 10) || 1)
   const from = (page - 1) * PAGE_SIZE
+  const sortHref = (next: SortState<SortKey>) => pageHref(values, 1, next)
 
   let query = supabase
     .from("devices")
@@ -68,8 +83,8 @@ async function ModemList({ searchParams }: { searchParams: Promise<SearchParams>
       "id, serial_number, imei, status, updated_at, holder:profiles!devices_holder_id_fkey(full_name, sales_agent_code), material:materials(name), batch:stock_batches(id, po_number)",
       { count: "exact" }
     )
-    .order("updated_at", { ascending: false })
-    .order("id", { ascending: false })
+    .order(SORT_COLUMNS[sort.key], { ascending: sort.dir === "asc", nullsFirst: false })
+    .order("id", { ascending: sort.dir === "asc" })
     .range(from, from + PAGE_SIZE - 1)
 
   if (values.q) query = query.or(`serial_number.ilike.%${values.q}%,imei.ilike.%${values.q}%`)
@@ -101,6 +116,8 @@ async function ModemList({ searchParams }: { searchParams: Promise<SearchParams>
     <>
       <ModemFilters
         values={values}
+        sort={sort}
+        defaultSort={DEFAULT_SORT}
         statuses={[
           { value: "", label: "Semua status" },
           ...DEVICE_STATUSES.map((s) => ({ value: s, label: DEVICE_STATUS_LABEL[s] })),
@@ -133,13 +150,13 @@ async function ModemList({ searchParams }: { searchParams: Promise<SearchParams>
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>SN</TableHead>
-                  <TableHead>IMEI</TableHead>
-                  <TableHead>Status</TableHead>
+                  <SortHead label="SN" sortKey="sn" sort={sort} href={sortHref} />
+                  <SortHead label="IMEI" sortKey="imei" sort={sort} href={sortHref} />
+                  <SortHead label="Status" sortKey="status" sort={sort} href={sortHref} />
                   <TableHead>Pemegang</TableHead>
                   <TableHead>Batch PO</TableHead>
                   <TableHead>Material</TableHead>
-                  <TableHead>Diperbarui</TableHead>
+                  <SortHead label="Diperbarui" sortKey="diperbarui" sort={sort} href={sortHref} firstDir="desc" />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -193,7 +210,7 @@ async function ModemList({ searchParams }: { searchParams: Promise<SearchParams>
           {pages > 1 ? (
             <nav aria-label="Halaman" className="flex items-center justify-between gap-2">
               {page > 1 ? (
-                <Button variant="outline" render={<Link href={pageHref(values, page - 1)} />} nativeButton={false}>
+                <Button variant="outline" render={<Link href={pageHref(values, page - 1, sort)} />} nativeButton={false}>
                   <ChevronLeft /> Sebelumnya
                 </Button>
               ) : (
@@ -203,7 +220,7 @@ async function ModemList({ searchParams }: { searchParams: Promise<SearchParams>
                 {page} / {pages}
               </span>
               {page < pages ? (
-                <Button variant="outline" render={<Link href={pageHref(values, page + 1)} />} nativeButton={false}>
+                <Button variant="outline" render={<Link href={pageHref(values, page + 1, sort)} />} nativeButton={false}>
                   Berikutnya <ChevronRight />
                 </Button>
               ) : (

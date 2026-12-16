@@ -18,6 +18,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { SortHead, SortInputs } from "@/components/table/sort-head"
+import { compareValues, parseSort, setSortParams, type SortState } from "@/lib/sort"
 import {
   SalesExport,
   type SalesCounts,
@@ -62,16 +64,14 @@ function NumCells({ c, strong = false }: { c: SalesCounts; strong?: boolean }) {
   )
 }
 
-function NowHead({ children }: { children: React.ReactNode }) {
-  return (
-    <TableHead className="text-right">
-      <span className="flex flex-col items-end leading-tight">
-        {children}
-        <span className="text-[11px] font-normal text-muted-foreground">keadaan saat ini</span>
-      </span>
-    </TableHead>
-  )
-}
+// Urutan tabel per sales (urut/arah) dan tabel umur stok (urut2/arah2)
+const SALES_SORT_KEYS = ["sales", "held", "sold", "notActive", "aktif", "suspended", "menunggu"] as const
+type SalesSortKey = (typeof SALES_SORT_KEYS)[number]
+const SALES_DEFAULT: SortState<SalesSortKey> = { key: "sales", dir: "asc" }
+const STALE_SORT_KEYS = ["sn", "pemegang", "umur"] as const
+type StaleSortKey = (typeof STALE_SORT_KEYS)[number]
+const STALE_DEFAULT: SortState<StaleSortKey> = { key: "umur", dir: "desc" }
+const STALE_NAMES = { key: "urut2", dir: "arah2" }
 
 // F-33 – F-35: tabel per sales (dikelompokkan per area / ASM), umur stok, ekspor Excel
 async function SalesReport({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -83,6 +83,19 @@ async function SalesReport({ searchParams }: { searchParams: Promise<SearchParam
   const period = periodFromParam(one(sp.periode)) ?? currentPeriod
   const groupParam = one(sp.kelompok)
   const group: Group = groupParam === "area" || groupParam === "asm" ? groupParam : ""
+  const salesSort = parseSort(sp, SALES_SORT_KEYS, SALES_DEFAULT)
+  const staleSort = parseSort(sp, STALE_SORT_KEYS, STALE_DEFAULT, STALE_NAMES)
+  const hrefWith = (sales: SortState, stale: SortState) => {
+    const p = new URLSearchParams()
+    if (one(sp.periode)) p.set("periode", one(sp.periode))
+    if (group) p.set("kelompok", group)
+    setSortParams(p, sales, SALES_DEFAULT)
+    setSortParams(p, stale, STALE_DEFAULT, STALE_NAMES)
+    const s = p.toString()
+    return s ? `/admin/laporan/sales?${s}` : "/admin/laporan/sales"
+  }
+  const salesHref = (next: SortState<SalesSortKey>) => hrefWith(next, staleSort)
+  const staleHref = (next: SortState<StaleSortKey>) => `${hrefWith(salesSort, next)}#umur-stok`
   const { from, to } = periodBounds(period)
 
   const staleSetting = await supabase.from("app_settings").select("value").eq("key", "stale_device_days").maybeSingle()
@@ -167,7 +180,12 @@ async function SalesReport({ searchParams }: { searchParams: Promise<SearchParam
       asmId: p.asm_id,
     })
   }
-  rows.sort((a, b) => a.name.localeCompare(b.name, "id"))
+  rows.sort(
+    (a, b) =>
+      (salesSort.key === "sales"
+        ? compareValues(a.name, b.name, salesSort.dir)
+        : compareValues(a[salesSort.key], b[salesSort.key], salesSort.dir)) || a.name.localeCompare(b.name, "id")
+  )
 
   let sections: SalesSection[]
   if (group === "") {
@@ -213,6 +231,11 @@ async function SalesReport({ searchParams }: { searchParams: Promise<SearchParam
     since: formatDate(d.dibawa_sejak),
     days: d.dibawa_sejak ? daysSince(d.dibawa_sejak) : 0,
   }))
+  const staleValue = { sn: (d: StaleRow) => d.sn, pemegang: (d: StaleRow) => d.holder, umur: (d: StaleRow) => d.days }
+  const staleSorted = [...stale].sort(
+    (a, b) =>
+      compareValues(staleValue[staleSort.key](a), staleValue[staleSort.key](b), staleSort.dir) || b.days - a.days
+  )
 
   const label = periodLabel(period)
   const groupLabel = group ? GROUP_LABEL[group] : null
@@ -252,6 +275,8 @@ async function SalesReport({ searchParams }: { searchParams: Promise<SearchParam
               placeholder="Tanpa kelompok"
             />
           </div>
+          <SortInputs sort={salesSort} fallback={SALES_DEFAULT} />
+          <SortInputs sort={staleSort} fallback={STALE_DEFAULT} names={STALE_NAMES} />
           <Button type="submit" variant="outline">
             Tampilkan
           </Button>
@@ -286,36 +311,68 @@ async function SalesReport({ searchParams }: { searchParams: Promise<SearchParam
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>Sales</TableHead>
+                  <SortHead label="Sales" sortKey="sales" sort={salesSort} href={salesHref} />
                   <TableHead>{group === "asm" ? "Area" : group === "area" ? "ASM" : "Area · ASM"}</TableHead>
-                  <TableHead className="text-right">
-                    <span className="flex flex-col items-end leading-tight">
-                      Dipegang
-                      <span className="text-[11px] font-normal text-muted-foreground">keadaan saat ini</span>
-                    </span>
-                  </TableHead>
-                  <TableHead className="text-right">
-                    <span className="inline-flex items-center gap-1">
-                      Terjual (input sales)
+                  <SortHead
+                    label="Dipegang"
+                    sub="keadaan saat ini"
+                    sortKey="held"
+                    sort={salesSort}
+                    href={salesHref}
+                    firstDir="desc"
+                    align="right"
+                    className="text-right"
+                  />
+                  <SortHead
+                    label="Terjual (input sales)"
+                    sortKey="sold"
+                    sort={salesSort}
+                    href={salesHref}
+                    firstDir="desc"
+                    align="right"
+                    className="text-right"
+                    extra={
                       <InfoHint label="Terjual (input sales)">
                         Penjualan yang diinput sales di periode ini (tanggal input di aplikasi), tanpa yang dibatalkan.
                         Berbeda dengan <strong>Total ACT</strong> di Laporan Performa, yang memakai tanggal aktivasi
                         dari laporan MyRepublic.
                       </InfoHint>
-                    </span>
-                  </TableHead>
-                  <TableHead className="text-right">
-                    <span className="inline-flex items-center gap-1">
-                      Belum aktif
+                    }
+                  />
+                  <SortHead
+                    label="Belum aktif"
+                    sortKey="notActive"
+                    sort={salesSort}
+                    href={salesHref}
+                    firstDir="desc"
+                    align="right"
+                    className="text-right"
+                    extra={
                       <InfoHint label="Belum aktif">
                         Terjual di periode ini, tetapi belum cocok dengan laporan MyRepublic (status cocok masih
                         Menunggu).
                       </InfoHint>
-                    </span>
-                  </TableHead>
-                  <NowHead>Aktif</NowHead>
-                  <NowHead>Suspended</NowHead>
-                  <NowHead>Menunggu cocok</NowHead>
+                    }
+                  />
+                  {(
+                    [
+                      ["aktif", "Aktif"],
+                      ["suspended", "Suspended"],
+                      ["menunggu", "Menunggu cocok"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <SortHead
+                      key={key}
+                      label={label}
+                      sub="keadaan saat ini"
+                      sortKey={key}
+                      sort={salesSort}
+                      href={salesHref}
+                      firstDir="desc"
+                      align="right"
+                      className="text-right"
+                    />
+                  ))}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -352,14 +409,22 @@ async function SalesReport({ searchParams }: { searchParams: Promise<SearchParam
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>SN</TableHead>
-                  <TableHead>Pemegang</TableHead>
+                  <SortHead label="SN" sortKey="sn" sort={staleSort} href={staleHref} />
+                  <SortHead label="Pemegang" sortKey="pemegang" sort={staleSort} href={staleHref} />
                   <TableHead>Dibawa sejak</TableHead>
-                  <TableHead className="text-right">Umur</TableHead>
+                  <SortHead
+                    label="Umur"
+                    sortKey="umur"
+                    sort={staleSort}
+                    href={staleHref}
+                    firstDir="desc"
+                    align="right"
+                    className="text-right"
+                  />
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {stale.map((d) => (
+                {staleSorted.map((d) => (
                   <TableRow key={d.sn}>
                     <TableCell>
                       <Link

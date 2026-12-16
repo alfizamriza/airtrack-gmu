@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { SelectField, type Option } from "@/components/form/select-field"
+import { SortInputs } from "@/components/table/sort-head"
+import type { SortState } from "@/lib/sort"
 
 export type ModemFilterValues = {
   q: string
@@ -19,8 +21,12 @@ export function ModemFilters({
   statuses,
   holders,
   batches,
+  sort,
+  defaultSort,
 }: {
   values: ModemFilterValues
+  sort: SortState
+  defaultSort: SortState
   statuses: Option[]
   holders: Option[]
   batches: Option[]
@@ -34,6 +40,7 @@ export function ModemFilters({
       action="/admin/modem"
       className="grid gap-3 rounded-3xl border border-border bg-card p-5 md:grid-cols-2 md:p-6 xl:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))_auto]"
     >
+      <SortInputs sort={sort} fallback={defaultSort} />
       <div className="flex flex-col gap-2">
         <Label htmlFor="f-q" className="text-[13px] font-medium text-muted-foreground">
           Cari SN atau IMEI

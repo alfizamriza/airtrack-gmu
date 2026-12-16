@@ -10,10 +10,11 @@ import {
   Table,
   TableBody,
   TableCell,
-  TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { SortHead } from "@/components/table/sort-head"
+import { compareValues, parseSort, setSortParams, type SortState } from "@/lib/sort"
 import { ImportPanel } from "./_components/import-panel"
 
 export const metadata: Metadata = { title: "Impor laporan" }
@@ -23,9 +24,22 @@ function periodLabel(period: string): string {
   return `${MONTH_NAME_ID[Number(m) - 1] ?? m} ${y}`
 }
 
-// F-27: riwayat impor
-async function ImportHistory() {
+type SearchParams = Record<string, string | string[] | undefined>
+const SORT_KEYS = ["waktu", "file", "bulan", "baris", "cocok", "pengimpor"] as const
+type SortKey = (typeof SORT_KEYS)[number]
+const DEFAULT_SORT: SortState<SortKey> = { key: "waktu", dir: "desc" }
+
+function sortHref(next: SortState) {
+  const p = new URLSearchParams()
+  setSortParams(p, next, DEFAULT_SORT)
+  const s = p.toString()
+  return s ? `/admin/impor?${s}#riwayat-impor` : "/admin/impor#riwayat-impor"
+}
+
+// F-27: riwayat impor (30 terakhir)
+async function ImportHistory({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireProfile("admin")
+  const sort = parseSort(await searchParams, SORT_KEYS, DEFAULT_SORT)
   const supabase = await createClient()
   const { data, error } = await supabase
     .from("import_batches")
@@ -48,22 +62,35 @@ async function ImportHistory() {
     )
   }
 
+  const value: Record<SortKey, (b: NonNullable<typeof data>[number]) => unknown> = {
+    waktu: (b) => b.created_at,
+    file: (b) => b.file_name,
+    bulan: (b) => b.period,
+    baris: (b) => b.rows_total,
+    cocok: (b) => b.rows_matched,
+    pengimpor: (b) => b.importer?.full_name,
+  }
+  const rows = [...data].sort(
+    (a, b) => compareValues(value[sort.key](a), value[sort.key](b), sort.dir) || b.id - a.id
+  )
+  const num = { firstDir: "desc", align: "right", className: "text-right" } as const
+
   return (
     <>
       <div className="hidden overflow-hidden rounded-3xl border border-border bg-card md:block">
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead>Waktu</TableHead>
-              <TableHead>File</TableHead>
-              <TableHead>Bulan</TableHead>
-              <TableHead className="text-right">Baris</TableHead>
-              <TableHead className="text-right">Cocok</TableHead>
-              <TableHead>Pengimpor</TableHead>
+              <SortHead label="Waktu" sortKey="waktu" sort={sort} href={sortHref} firstDir="desc" />
+              <SortHead label="File" sortKey="file" sort={sort} href={sortHref} />
+              <SortHead label="Bulan" sortKey="bulan" sort={sort} href={sortHref} firstDir="desc" />
+              <SortHead label="Baris" sortKey="baris" sort={sort} href={sortHref} {...num} />
+              <SortHead label="Cocok" sortKey="cocok" sort={sort} href={sortHref} {...num} />
+              <SortHead label="Pengimpor" sortKey="pengimpor" sort={sort} href={sortHref} />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {data.map((b) => (
+            {rows.map((b) => (
               <TableRow key={b.id}>
                 <TableCell className="text-muted-foreground tabular-nums">{formatDateTime(b.created_at)}</TableCell>
                 <TableCell className="max-w-64 truncate" title={b.file_name}>
@@ -79,7 +106,7 @@ async function ImportHistory() {
         </Table>
       </div>
       <ul className="flex flex-col gap-3 md:hidden">
-        {data.map((b) => (
+        {rows.map((b) => (
           <li key={b.id} className="flex flex-col gap-1 rounded-3xl border border-border bg-card p-4">
             <span className="truncate font-medium text-ink">{b.file_name}</span>
             <span className="text-sm text-ink">
@@ -95,7 +122,7 @@ async function ImportHistory() {
   )
 }
 
-export default function ImportPage() {
+export default function ImportPage({ searchParams }: PageProps<"/admin/impor">) {
   return (
     <>
       <PageHeader
@@ -104,11 +131,11 @@ export default function ImportPage() {
       />
       <ImportPanel />
       <section aria-labelledby="riwayat-impor" className="flex flex-col gap-4">
-        <h2 id="riwayat-impor" className="text-lg font-semibold tracking-tight text-ink">
+        <h2 id="riwayat-impor" className="scroll-mt-6 text-lg font-semibold tracking-tight text-ink">
           Riwayat impor
         </h2>
         <Suspense fallback={<Skeleton className="h-48 rounded-3xl" />}>
-          <ImportHistory />
+          <ImportHistory searchParams={searchParams} />
         </Suspense>
       </section>
     </>

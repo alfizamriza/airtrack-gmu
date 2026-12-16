@@ -5,18 +5,24 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { SelectField, type Option } from "@/components/form/select-field"
+import { SortInputs } from "@/components/table/sort-head"
+import type { SortState } from "@/lib/sort"
 
 export type CustomerFilterValues = { q: string; sales: string; area: string; asm: string; status: string }
 
 // Filter lewat query string (GET): bisa dibagikan dan tombol Kembali tetap jalan
 export function CustomerFilters({
   values,
+  sort,
+  defaultSort,
   sales,
   areas,
   asms,
   statuses,
 }: {
   values: CustomerFilterValues
+  sort: SortState
+  defaultSort: SortState
   sales: Option[]
   areas: Option[]
   asms: Option[]
@@ -38,6 +44,7 @@ export function CustomerFilters({
       action="/admin/pelanggan"
       className="grid gap-3 rounded-3xl border border-border bg-card p-5 md:grid-cols-2 md:p-6 xl:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))_auto]"
     >
+      <SortInputs sort={sort} fallback={defaultSort} />
       {field(
         "f-q",
         "Cari nama, SN, atau FAB",

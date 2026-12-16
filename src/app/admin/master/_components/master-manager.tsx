@@ -230,9 +230,10 @@ export function MasterManager({ data }: { data: MasterData }) {
   const close = React.useCallback(() => setDialog(null), [])
 
   const areaColumns: Column<Area>[] = [
-    { key: "name", header: "Nama area", cell: (r) => r.name, mobile: "primary" },
+    { key: "name", header: "Nama area", cell: (r) => r.name, mobile: "primary", sortValue: (r) => r.name },
     {
       key: "center",
+      sortValue: (r) => r.center_lat,
       header: "Titik pusat",
       cell: (r) =>
         r.center_lat != null && r.center_lng != null ? (
@@ -245,8 +246,14 @@ export function MasterManager({ data }: { data: MasterData }) {
     },
   ]
   const cityColumns: Column<CityMap>[] = [
-    { key: "city_name", header: "City di laporan", cell: (r) => r.city_name, mobile: "primary" },
-    { key: "area", header: "Area", cell: (r) => r.area?.name ?? "-" },
+    {
+      key: "city_name",
+      header: "City di laporan",
+      cell: (r) => r.city_name,
+      mobile: "primary",
+      sortValue: (r) => r.city_name,
+    },
+    { key: "area", header: "Area", cell: (r) => r.area?.name ?? "-", sortValue: (r) => r.area?.name },
   ]
   const areaOptions = data.areas.map((a) => ({ value: String(a.id), label: a.name }))
   const cityFields: FieldConfig[] = [
@@ -254,14 +261,16 @@ export function MasterManager({ data }: { data: MasterData }) {
     { name: "area_id", label: "Area", placeholder: "Pilih area", options: areaOptions },
   ]
   const asmColumns: Column<Asm>[] = [
-    { key: "asm_name", header: "Nama ASM", cell: (r) => r.asm_name, mobile: "primary" },
+    { key: "asm_name", header: "Nama ASM", cell: (r) => r.asm_name, mobile: "primary", sortValue: (r) => r.asm_name },
     {
       key: "asm_code",
+      sortValue: (r) => r.asm_code,
       header: "Kode ASM",
       cell: (r) => <span className="font-mono tabular-nums">{r.asm_code}</span>,
     },
     {
       key: "bsm",
+      sortValue: (r) => r.bsm_name ?? r.bsm_code,
       header: "BSM",
       cell: (r) =>
         r.bsm_code || r.bsm_name ? (
@@ -276,17 +285,20 @@ export function MasterManager({ data }: { data: MasterData }) {
     },
   ]
   const materialColumns: Column<Material>[] = [
-    { key: "name", header: "Nama material", cell: (r) => r.name, mobile: "primary" },
+    { key: "name", header: "Nama material", cell: (r) => r.name, mobile: "primary", sortValue: (r) => r.name },
     {
       key: "material_code",
+      sortValue: (r) => r.material_code,
       header: "Kode material",
       cell: (r) => <span className="font-mono tabular-nums">{r.material_code}</span>,
     },
   ]
   const planColumns: Column<Plan>[] = [
-    { key: "name", header: "Nama paket", cell: (r) => r.name, mobile: "primary" },
+    { key: "name", header: "Nama paket", cell: (r) => r.name, mobile: "primary", sortValue: (r) => r.name },
     {
       key: "price",
+      sortValue: (r) => r.price_before_tax,
+      sortFirstDir: "desc",
       header: "Harga sebelum pajak",
       cell: (r) => <span className="tabular-nums">{formatRupiah(r.price_before_tax)}</span>,
       className: "text-right",
@@ -294,6 +306,8 @@ export function MasterManager({ data }: { data: MasterData }) {
     {
       key: "status",
       header: "Status",
+      sortValue: (r) => r.is_active,
+      sortFirstDir: "desc",
       cell: (r) => (r.is_active ? <Badge variant="success">Aktif</Badge> : <Badge variant="neutral">Nonaktif</Badge>),
     },
   ]

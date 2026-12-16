@@ -6,6 +6,19 @@ const id = z.number().int().positive()
 const reason = (label: string) =>
   z.string().trim().min(5, `${label} minimal 5 karakter.`).max(300, `${label} maksimal 300 karakter.`)
 
+// Admin: catat modem yang sudah ditarik tanpa lewat sales (tanggal YYYY-MM-DD, foto opsional)
+export const recordPickupSchema = z.object({
+  sn: snField,
+  picked_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pilih tanggal tarik."),
+  note: reason("Catatan"),
+  photo_path: z
+    .string()
+    .optional()
+    .default("")
+    .refine((v) => v === "" || PHOTO_PATH_PATTERN.test(v), "Foto belum terunggah."),
+})
+export type RecordPickupInput = z.input<typeof recordPickupSchema>
+
 // Admin: buat penarikan manual (berhenti langganan, pindah rumah, modem harus diambil)
 export const createPickupSchema = z.object({ field_sale_id: id, reason: reason("Alasan") })
 

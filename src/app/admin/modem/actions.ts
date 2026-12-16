@@ -6,7 +6,12 @@ import { createClient } from "@/lib/supabase/server"
 import { fromUnknownError, fromZodError, type ActionResult } from "@/lib/action-result"
 import { DEVICE_STATUS_LABEL, isDeviceStatus } from "@/lib/device-status"
 import { cancelSaleSchema, damagedSchema, type CancelSaleInput, type DamagedInput } from "@/lib/validations/device"
-import { inspectReturnSchema, type InspectReturnInput } from "@/lib/validations/pickup"
+import {
+  inspectReturnSchema,
+  recordPickupSchema,
+  type InspectReturnInput,
+  type RecordPickupInput,
+} from "@/lib/validations/pickup"
 
 function readableStatus(raw: string): string {
   return raw.replace(/berstatus (\w+)/, (m, s: string) =>
@@ -69,6 +74,46 @@ export async function cancelSale(input: CancelSaleInput & { sn: string }): Promi
 
     revalidateDevice(String(input.sn))
     return { ok: true, message: "Penjualan dibatalkan. Modem kembali dipegang sales penjual." }
+  } catch (e) {
+    return fromUnknownError(e)
+  }
+}
+
+// Admin mencatat modem yang sudah ditarik tanpa lewat sales (RPC admin_record_pickup).
+// Modem jadi retur_pelanggan; langkah berikutnya Cek fisik.
+export async function recordPickupByAdmin(input: RecordPickupInput): Promise<ActionResult> {
+  try {
+    const me = await assertAdmin()
+    const parsed = recordPickupSchema.safeParse(input)
+    if (!parsed.success) return fromZodError(parsed.error)
+    const { sn, picked_on, note, photo_path } = parsed.data
+    if (photo_path && !photo_path.startsWith(`${me.id}/`)) {
+      return { ok: false, message: "Foto tidak valid. Pilih ulang foto." }
+    }
+
+    const supabase = await createClient()
+    const { error } = await supabase.rpc("admin_record_pickup", {
+      p_sn: sn,
+      p_picked_on: picked_on,
+      p_note: note,
+      p_photo_path: photo_path || undefined,
+    })
+    if (error) {
+      const raw = readableStatus(error.message)
+      if (/Hanya admin/.test(raw)) return { ok: false, message: "Akses ditolak. Hanya admin." }
+      if (/masa depan/.test(raw))
+        return { ok: false, fieldErrors: { picked_on: ["Tanggal tidak boleh di masa depan."] } }
+      if (/bukan di pelanggan|tidak punya pelanggan|tidak ditemukan/.test(raw)) {
+        return { ok: false, message: `${raw}. Muat ulang halaman.` }
+      }
+      return { ok: false, message: "Penarikan gagal dicatat. Coba lagi; foto tidak perlu dipilih ulang." }
+    }
+
+    revalidateDevice(sn)
+    revalidatePath("/admin/penarikan")
+    revalidatePath("/admin/pelanggan")
+    revalidatePath("/admin/peta")
+    return { ok: true, message: `SN ${sn} dicatat sudah ditarik. Lanjutkan dengan Cek fisik.` }
   } catch (e) {
     return fromUnknownError(e)
   }

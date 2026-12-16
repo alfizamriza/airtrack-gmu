@@ -15,13 +15,29 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { SortHead } from "@/components/table/sort-head"
+import { compareValues, parseSort, setSortParams, type SortState } from "@/lib/sort"
 import { BatchStatusBadge, DiffBadge } from "./_components/batch-status"
 import { CreateBatchDialog } from "./_components/create-batch-dialog"
 
 export const metadata: Metadata = { title: "Stok Masuk" }
 
-async function BatchList() {
+type SearchParams = Record<string, string | string[] | undefined>
+const SORT_KEYS = ["po", "terima", "diharapkan", "discan", "selisih", "status"] as const
+type SortKey = (typeof SORT_KEYS)[number]
+// Bawaan: status (terbuka dulu), lalu tanggal terima terbaru
+const DEFAULT_SORT: SortState<SortKey> = { key: "status", dir: "asc" }
+
+function sortHref(next: SortState) {
+  const p = new URLSearchParams()
+  setSortParams(p, next, DEFAULT_SORT)
+  const s = p.toString()
+  return s ? `/admin/po?${s}` : "/admin/po"
+}
+
+async function BatchList({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await requireProfile("admin")
+  const sort = parseSort(await searchParams, SORT_KEYS, DEFAULT_SORT)
   const supabase = await createClient()
   const { data, error } = await supabase
     .from("stock_batches")
@@ -38,7 +54,20 @@ async function BatchList() {
     )
   }
 
-  const rows = data.map((b) => ({ ...b, scanned: b.devices[0]?.count ?? 0 }))
+  type Row = NonNullable<typeof data>[number] & { scanned: number }
+  const value: Record<SortKey, (b: Row) => unknown> = {
+    po: (b) => b.po_number,
+    terima: (b) => b.received_at,
+    diharapkan: (b) => b.qty_expected,
+    discan: (b) => b.scanned,
+    selisih: (b) => b.scanned - b.qty_expected,
+    status: (b) => b.status,
+  }
+  // Urutan asli dari database (status, tanggal terima terbaru) jadi pemecah seri
+  const rows = data
+    .map((b, i) => ({ ...b, scanned: b.devices[0]?.count ?? 0, i }))
+    .sort((a, b) => compareValues(value[sort.key](a), value[sort.key](b), sort.dir) || a.i - b.i)
+  const num = { firstDir: "desc", align: "right", className: "text-right" } as const
 
   if (rows.length === 0) {
     return (
@@ -54,12 +83,12 @@ async function BatchList() {
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead>Nomor PO</TableHead>
-              <TableHead>Tanggal terima</TableHead>
-              <TableHead className="text-right">Diharapkan</TableHead>
-              <TableHead className="text-right">Sudah discan</TableHead>
-              <TableHead>Selisih</TableHead>
-              <TableHead>Status</TableHead>
+              <SortHead label="Nomor PO" sortKey="po" sort={sort} href={sortHref} />
+              <SortHead label="Tanggal terima" sortKey="terima" sort={sort} href={sortHref} firstDir="desc" />
+              <SortHead label="Diharapkan" sortKey="diharapkan" sort={sort} href={sortHref} {...num} />
+              <SortHead label="Sudah discan" sortKey="discan" sort={sort} href={sortHref} {...num} />
+              <SortHead label="Selisih" sortKey="selisih" sort={sort} href={sortHref} />
+              <SortHead label="Status" sortKey="status" sort={sort} href={sortHref} />
               <TableHead className="w-px">
                 <span className="sr-only">Buka</span>
               </TableHead>
@@ -120,7 +149,7 @@ async function BatchList() {
   )
 }
 
-export default function PoPage() {
+export default function PoPage({ searchParams }: PageProps<"/admin/po">) {
   return (
     <>
       <PageHeader
@@ -129,7 +158,7 @@ export default function PoPage() {
         actions={<CreateBatchDialog />}
       />
       <Suspense fallback={<Skeleton className="h-80 w-full rounded-3xl" />}>
-        <BatchList />
+        <BatchList searchParams={searchParams} />
       </Suspense>
     </>
   )

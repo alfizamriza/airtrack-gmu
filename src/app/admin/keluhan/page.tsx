@@ -21,6 +21,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { SortHead } from "@/components/table/sort-head"
+import { parseSort, setSortParams, type SortState } from "@/lib/sort"
 import {
   ESCALATION_SALE_COLUMNS,
   ESCALATION_TICKET_COLUMNS,
@@ -49,9 +51,24 @@ function sanitizeSearch(q: string): string {
     .slice(0, 60)
 }
 
-function pageHref(v: TicketFilterValues, page: number) {
+const SORT_COLUMNS = {
+  no: "id",
+  jenis: "category",
+  status: "status",
+  dibuat: "created_at",
+} as const
+type SortKey = keyof typeof SORT_COLUMNS
+const SORT_KEYS = Object.keys(SORT_COLUMNS) as SortKey[]
+
+// Bawaan: keluhan terbuka diurutkan dari yang terlama (paling mendesak), selain itu terbaru dulu
+function defaultSort(v: TicketFilterValues): SortState<SortKey> {
+  return { key: "dibuat", dir: v.status === "" || v.lama === "terlambat" ? "asc" : "desc" }
+}
+
+function pageHref(v: TicketFilterValues, page: number, sort: SortState = defaultSort(v)) {
   const p = new URLSearchParams()
   for (const [k, val] of Object.entries(v)) if (val) p.set(k, val)
+  setSortParams(p, sort, defaultSort(v))
   if (page > 1) p.set("page", String(page))
   const s = p.toString()
   return s ? `/admin/keluhan?${s}` : "/admin/keluhan"
@@ -81,6 +98,8 @@ async function TicketTable({ searchParams }: { searchParams: Promise<SearchParam
     sales: UUID.test(one(sp.sales)) ? one(sp.sales) : "",
     lama: one(sp.lama) === "terlambat" ? "terlambat" : "",
   }
+  const sort = parseSort(sp, SORT_KEYS, defaultSort(values))
+  const sortHref = (next: SortState<SortKey>) => pageHref(values, 1, next)
   const page = Math.max(1, Number.parseInt(one(sp.page), 10) || 1)
   const from = (page - 1) * PAGE_SIZE
 
@@ -94,15 +113,14 @@ async function TicketTable({ searchParams }: { searchParams: Promise<SearchParam
   const nameById = new Map(profiles.map((p) => [p.id, p.full_name]))
   const areaById = new Map((areasRes.data ?? []).map((a) => [a.id, a.name]))
 
-  const openOnly = values.status === "" || values.lama === "terlambat"
   let query = supabase
     .from("tickets")
     .select(
       `id, status, created_at, resolved_at, reopen_count, reported_by_customer, ${ESCALATION_TICKET_COLUMNS}, field_sale:field_sales!inner(id, sales_id, area_id, ${ESCALATION_SALE_COLUMNS})` as const,
       { count: "exact" }
     )
-    .order("created_at", { ascending: openOnly })
-    .order("id", { ascending: openOnly })
+    .order(SORT_COLUMNS[sort.key], { ascending: sort.dir === "asc" })
+    .order("id", { ascending: sort.dir === "asc" })
     .range(from, from + PAGE_SIZE - 1)
 
   if (values.status === "") query = query.neq("status", "selesai")
@@ -139,6 +157,8 @@ async function TicketTable({ searchParams }: { searchParams: Promise<SearchParam
     <>
       <TicketFilters
         values={values}
+        sort={sort}
+        defaultSort={defaultSort(values)}
         overdueDays={overdueDays}
         statuses={[
           { value: "", label: "Terbuka" },
@@ -182,13 +202,13 @@ async function TicketTable({ searchParams }: { searchParams: Promise<SearchParam
                   <TableHead className="w-12">
                     <SelectAllCheck />
                   </TableHead>
-                  <TableHead>No</TableHead>
+                  <SortHead label="No" sortKey="no" sort={sort} href={sortHref} firstDir="desc" />
                   <TableHead>Pelanggan</TableHead>
-                  <TableHead>Jenis</TableHead>
-                  <TableHead>Status</TableHead>
+                  <SortHead label="Jenis" sortKey="jenis" sort={sort} href={sortHref} />
+                  <SortHead label="Status" sortKey="status" sort={sort} href={sortHref} />
                   <TableHead>Sales</TableHead>
                   <TableHead>Area</TableHead>
-                  <TableHead>Dibuat</TableHead>
+                  <SortHead label="Dibuat" sortKey="dibuat" sort={sort} href={sortHref} firstDir="desc" />
                   <TableHead>Lama</TableHead>
                 </TableRow>
               </TableHeader>
@@ -269,7 +289,11 @@ async function TicketTable({ searchParams }: { searchParams: Promise<SearchParam
           {pages > 1 ? (
             <nav aria-label="Halaman" className="flex items-center justify-between gap-2">
               {page > 1 ? (
-                <Button variant="outline" render={<Link href={pageHref(values, page - 1)} />} nativeButton={false}>
+                <Button
+                  variant="outline"
+                  render={<Link href={pageHref(values, page - 1, sort)} />}
+                  nativeButton={false}
+                >
                   <ChevronLeft /> Sebelumnya
                 </Button>
               ) : (
@@ -279,7 +303,11 @@ async function TicketTable({ searchParams }: { searchParams: Promise<SearchParam
                 {page} / {pages}
               </span>
               {page < pages ? (
-                <Button variant="outline" render={<Link href={pageHref(values, page + 1)} />} nativeButton={false}>
+                <Button
+                  variant="outline"
+                  render={<Link href={pageHref(values, page + 1, sort)} />}
+                  nativeButton={false}
+                >
                   Berikutnya <ChevronRight />
                 </Button>
               ) : (

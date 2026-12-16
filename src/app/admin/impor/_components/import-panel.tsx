@@ -3,7 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, Loader2, RefreshCw, Upload } from "lucide-react"
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, Layers, Loader2, RefreshCw, Upload } from "lucide-react"
 import { cn } from "cn"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -31,6 +31,40 @@ const MAX_ROWS = 20000
 type Preview = { existing: Set<string>; billed: Set<string> }
 type Sheet = { name: string; report: ParsedReport }
 type Phase = "idle" | "parsing" | "ready" | "saving" | "done"
+// Rencana "Impor semua sheet": satu sheet = satu bulan laporan = satu riwayat impor
+type BulkItem = { name: string; month: string; valid: ReportRow[]; problems: number }
+type BulkResult = { name: string; month: string; rows: number; summary: ImportSummary }
+
+// Bulan laporan satu sheet: kolom month + tahun terbanyak di tanggal order/aktivasi. "YYYY-MM" atau "".
+function sheetMonth(sheet: Sheet): string {
+  const m = guessMonth(sheet.report.rows)
+  const y = guessYear(sheet.report.rows)
+  return m && y ? `${y}-${String(m).padStart(2, "0")}` : ""
+}
+
+function monthLabel(month: string): string {
+  const m = Number(month.slice(5, 7))
+  return m ? `${MONTH_NAME_ID[m - 1]} ${month.slice(0, 4)}` : month
+}
+
+// Gabungan ringkasan beberapa impor
+function mergeSummaries(list: ImportSummary[]): ImportSummary {
+  const issues: ImportSummary["issues"] = {}
+  const cities = new Map<string, number>()
+  for (const s of list) {
+    for (const t of RECON_TYPES) if (s.issues[t]) issues[t] = (issues[t] ?? 0) + (s.issues[t] ?? 0)
+    for (const c of s.unmappedCities) cities.set(c.city, (cities.get(c.city) ?? 0) + c.count)
+  }
+  return {
+    total: list.reduce((a, s) => a + s.total, 0),
+    matched: list.reduce((a, s) => a + s.matched, 0),
+    issues,
+    legacy: list.reduce((a, s) => a + s.legacy, 0),
+    legacyNoSales: list.reduce((a, s) => a + s.legacyNoSales, 0),
+    legacyUnknownCpe: list.reduce((a, s) => a + s.legacyUnknownCpe, 0),
+    unmappedCities: [...cities].map(([city, count]) => ({ city, count })).sort((a, b) => b.count - a.count),
+  }
+}
 
 function Stat({ label, value, tone }: { label: string; value: number; tone?: "danger" | "muted" }) {
   return (
@@ -77,6 +111,9 @@ export function ImportPanel() {
   // Opsi pelanggan lama: SN di stok yang belum punya penjualan dibuatkan pelanggan legacy
   const [createLegacy, setCreateLegacy] = React.useState(false)
   const previewToken = React.useRef(0)
+  // Impor semua sheet: hasil per sheet. Sheet yang sudah selesai dilewati saat tombol ditekan lagi.
+  const [bulkResults, setBulkResults] = React.useState<BulkResult[]>([])
+  const [bulkCurrent, setBulkCurrent] = React.useState("")
 
   const periodMonth = month ? Number(month.slice(5, 7)) : null
   const period = month ? `${month}-01` : ""
@@ -92,6 +129,28 @@ export function ImportPanel() {
   const updated = preview ? valid.filter((r) => preview.existing.has(r.sub.fab_no)).length : 0
   const billed = preview ? valid.filter((r) => preview.billed.has(r.sub.fab_no)).length : 0
   const headerOk = !!report && report.missing.length === 0
+
+  // Rencana impor semua sheet, urut dari bulan terlama. Kosong kalau ada sheet yang tidak bisa diimpor.
+  const bulkPlan: BulkItem[] = React.useMemo(() => {
+    const usable = sheets.filter((x) => x.report.rows.length > 0)
+    if (usable.length < 2 || usable.some((x) => x.report.missing.length > 0)) return []
+    const items = usable.map((x) => {
+      const m = sheetMonth(x)
+      const pm = m ? Number(m.slice(5, 7)) : null
+      const rowsChecked = x.report.rows.map((r) => rowErrors(r, pm))
+      return {
+        name: x.name,
+        month: m,
+        valid: x.report.rows.filter((_, i) => rowsChecked[i].length === 0),
+        problems: rowsChecked.filter((e) => e.length > 0).length,
+      }
+    })
+    if (items.some((x) => !x.month)) return []
+    // Dua sheet dengan bulan yang sama: tidak jelas mana yang benar, impor satu per satu
+    if (new Set(items.map((x) => x.month)).size !== items.length) return []
+    return items.sort((a, b) => a.month.localeCompare(b.month))
+  }, [sheets])
+  const bulkDone = new Set(bulkResults.map((r) => r.name))
 
   async function runPreview(list: ReportRow[], p: string) {
     if (!p || list.length === 0) return setPreview(null)
@@ -123,6 +182,7 @@ export function ImportPanel() {
     setSummary(null)
     setBatchId(null)
     setPreview(null)
+    setBulkResults([])
     setPhase("parsing")
     setFileName(file.name)
     try {
@@ -243,6 +303,54 @@ export function ImportPanel() {
     router.refresh()
   }
 
+  // Impor semua sheet berurutan dari bulan terlama, supaya data langganan terakhir yang tersimpan adalah yang terbaru
+  async function saveAll() {
+    if (bulkPlan.length === 0) return
+    setPhase("saving")
+    setError(undefined)
+    const results = [...bulkResults]
+    for (const item of bulkPlan) {
+      if (results.some((r) => r.name === item.name)) continue
+      if (item.valid.length === 0) continue
+      setBulkCurrent(item.name)
+      setProgress({ done: 0, total: item.valid.length })
+      const p = `${item.month}-01`
+      const fail = (msg: string) => {
+        setBulkResults(results)
+        setBulkCurrent("")
+        setPhase("ready")
+        setError(
+          `Sheet ${item.name}: ${msg}` +
+            (results.length ? ` Sheet yang sudah selesai: ${results.map((r) => r.name).join(", ")}.` : "") +
+            " Tekan Impor semua sheet lagi untuk melanjutkan."
+        )
+      }
+
+      const s = await startImport({ file_name: `${fileName.slice(0, 160)} (${item.name.slice(0, 30)})`, period: p })
+      if (!s.ok || !s.data) return fail(s.message ?? "Impor gagal dimulai.")
+      const id = s.data.id
+
+      for (let i = 0; i < item.valid.length; i += IMPORT_CHUNK) {
+        const chunk = item.valid.slice(i, i + IMPORT_CHUNK)
+        const r = await importChunk({ batch_id: id, period: p, rows: chunk.map((c) => ({ sub: c.sub, bill: c.bill })) })
+        if (!r.ok) return fail(`${r.message} (baris Excel ${chunk[0].rowNo}–${chunk[chunk.length - 1].rowNo}).`)
+        setProgress({ done: i + chunk.length, total: item.valid.length })
+      }
+
+      const f = await finishImport({ batch_id: id, create_legacy: createLegacy })
+      if (!f.ok || !f.data) return fail(f.message ?? "Pencocokan gagal.")
+      results.push({ name: item.name, month: item.month, rows: item.valid.length, summary: f.data })
+      setBulkResults([...results])
+    }
+
+    setBulkCurrent("")
+    setSummary(mergeSummaries(results.map((r) => r.summary)))
+    setPhase("done")
+    const rowsSaved = results.reduce((a, r) => a + r.rows, 0)
+    toast.success(`${formatNumber(results.length)} sheet, ${formatNumber(rowsSaved)} baris tersimpan.`)
+    router.refresh()
+  }
+
   function reset() {
     setPhase("idle")
     setSheets([])
@@ -250,6 +358,8 @@ export function ImportPanel() {
     setPreview(null)
     setSummary(null)
     setBatchId(null)
+    setBulkResults([])
+    setBulkCurrent("")
     setFileName("")
     setError(undefined)
   }
@@ -426,10 +536,44 @@ export function ImportPanel() {
                 />
               </div>
               <span className="text-[13px] text-muted-foreground tabular-nums">
+                {bulkCurrent ? `Sheet ${bulkCurrent}: ` : ""}
                 {progress.done < progress.total
                   ? `Menyimpan ${formatNumber(progress.done)} dari ${formatNumber(progress.total)} baris…`
                   : "Mencocokkan SN dengan data modem…"}
               </span>
+            </div>
+          ) : null}
+
+          {bulkPlan.length > 0 ? (
+            <div className="flex flex-col gap-2 rounded-2xl bg-tint/50 p-4">
+              <span className="flex items-center gap-2 font-medium text-ink">
+                <Layers className="size-4" /> File ini berisi {formatNumber(bulkPlan.length)} sheet bulanan
+              </span>
+              <span className="text-[13px] text-muted-foreground">
+                Impor semua sheet menyimpan tiap sheet sebagai bulan laporannya sendiri, berurutan dari bulan terlama.
+                Baris bermasalah tidak ikut disimpan.
+              </span>
+              <ol className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">
+                {bulkPlan.map((b) => (
+                  <li key={b.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2 text-sm">
+                    <span className="w-28 shrink-0 font-medium text-ink">{b.name}</span>
+                    <span className="text-muted-foreground">bulan {monthLabel(b.month)}</span>
+                    <span className="text-ink tabular-nums">{formatNumber(b.valid.length)} baris</span>
+                    {b.problems > 0 ? (
+                      <span className="text-danger-foreground tabular-nums">{formatNumber(b.problems)} bermasalah</span>
+                    ) : null}
+                    {bulkDone.has(b.name) ? (
+                      <span className="ml-auto flex items-center gap-1 text-success-foreground">
+                        <CheckCircle2 className="size-4" /> Selesai
+                      </span>
+                    ) : bulkCurrent === b.name ? (
+                      <span className="ml-auto flex items-center gap-1 text-muted-foreground">
+                        <Loader2 className="size-4 animate-spin" /> Proses
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
             </div>
           ) : null}
 
@@ -460,6 +604,12 @@ export function ImportPanel() {
                 <RefreshCw /> Cocokkan ulang
               </Button>
             ) : null}
+            {bulkPlan.length > 0 ? (
+              <Button variant="outline" onClick={saveAll} disabled={saving}>
+                {saving && bulkCurrent ? <Loader2 className="animate-spin" /> : <Layers />}
+                Impor semua sheet
+              </Button>
+            ) : null}
             <Button onClick={save} disabled={saving || previewing || !period || valid.length === 0}>
               {saving ? <Loader2 className="animate-spin" /> : <Upload />}
               Simpan {formatNumber(valid.length)} baris
@@ -477,11 +627,28 @@ export function ImportPanel() {
             <div className="flex flex-col gap-1">
               <h2 className="text-lg font-semibold tracking-tight text-ink">Impor selesai</h2>
               <p className="text-muted-foreground">
-                {formatNumber(valid.length)} baris dari {fileName} tersimpan. {formatNumber(summary.matched)} penjualan
-                cocok dan modemnya jadi Aktif.
+                {formatNumber(bulkResults.length ? bulkResults.reduce((a, r) => a + r.rows, 0) : valid.length)} baris
+                dari {fileName} tersimpan
+                {bulkResults.length ? ` (${formatNumber(bulkResults.length)} sheet)` : ""}.{" "}
+                {formatNumber(summary.matched)} penjualan cocok dan modemnya jadi Aktif.
               </p>
             </div>
           </div>
+          {bulkResults.length ? (
+            <ul className="flex flex-col divide-y divide-border rounded-2xl border border-border">
+              {bulkResults.map((r) => (
+                <li key={r.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
+                  <span className="w-28 shrink-0 font-medium text-ink">{r.name}</span>
+                  <span className="text-muted-foreground">bulan {monthLabel(r.month)}</span>
+                  <span className="text-ink tabular-nums">{formatNumber(r.rows)} baris</span>
+                  <span className="text-ink tabular-nums">{formatNumber(r.summary.matched)} cocok</span>
+                  {r.summary.legacy > 0 ? (
+                    <span className="text-ink tabular-nums">{formatNumber(r.summary.legacy)} pelanggan lama</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {summary.legacy > 0 ? (
             <div className="flex flex-col gap-1 rounded-2xl bg-tint px-4 py-3 text-sm text-ink">
               <span className="font-medium">{formatNumber(summary.legacy)} pelanggan lama dibuat</span>
