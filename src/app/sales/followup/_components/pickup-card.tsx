@@ -15,11 +15,9 @@ import {
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
 import { Field, FormMessage } from "@/components/form/field"
-import { PhotoInput, type PhotoValue } from "@/components/form/photo-input"
 import { SnScanner } from "@/components/sn-scanner"
 import { useServerForm } from "@/hooks/use-server-form"
 import { normalizeSn } from "@/lib/imei"
-import { uploadFieldPhoto } from "@/lib/photo"
 import { confirmPickupSchema, failPickupSchema } from "@/lib/validations/pickup"
 import { confirmPickup, failPickup } from "../actions"
 
@@ -38,7 +36,7 @@ export type PickupTask = {
   isToday: boolean
 }
 
-type Errors = Partial<Record<"sn" | "photo_path" | "form", string>>
+type Errors = Partial<Record<"sn" | "form", string>>
 
 // Lokasi opsional: penarikan tetap tersimpan walau GPS ditolak atau lambat
 function currentPosition(): Promise<{ lat: number; lng: number } | null> {
@@ -54,21 +52,17 @@ function currentPosition(): Promise<{ lat: number; lng: number } | null> {
 
 function ConfirmDialog({
   task,
-  userId,
   open,
   onOpenChange,
 }: {
   task: PickupTask
-  userId: string
   open: boolean
   onOpenChange: (o: boolean) => void
 }) {
-  const [sn, setSn] = React.useState("")
-  const [photo, setPhoto] = React.useState<PhotoValue | null>(null)
-  const [uploaded, setUploaded] = React.useState<string | null>(null)
+  const [scanned, setScanned] = React.useState("")
+  const [typed, setTyped] = React.useState("")
   const [errors, setErrors] = React.useState<Errors>({})
   const [pending, startTransition] = React.useTransition()
-  const fid = `pk-${task.id}`
 
   function close(o: boolean) {
     if (pending) return
@@ -77,20 +71,19 @@ function ConfirmDialog({
 
   function onScan(code: string) {
     const v = normalizeSn(code)
-    setSn(v)
+    setScanned(v)
     setErrors((e) => ({
       ...e,
       sn: v === task.sn ? undefined : `SN ${v} berbeda dengan SN pelanggan (${task.sn}). Periksa modemnya.`,
     }))
   }
 
-  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const check = confirmPickupSchema.safeParse({
-      id: task.id,
-      sn,
-      photo_path: photo ? `${userId}/contoh.jpg` : "",
-    })
+  // Bukan <form>: SnScanner sudah punya form sendiri dan form tidak boleh bersarang
+  function submit() {
+    // SN diketik tapi tombol Pakai belum ditekan: isian ketikan yang dipakai
+    const sn = normalizeSn(typed) || scanned
+    if (sn && sn !== scanned) setScanned(sn)
+    const check = confirmPickupSchema.safeParse({ id: task.id, sn })
     if (!check.success) {
       const next: Errors = {}
       for (const i of check.error.issues) next[String(i.path[0]) as keyof Errors] ??= i.message
@@ -105,25 +98,14 @@ function ConfirmDialog({
     setErrors({})
 
     startTransition(async () => {
-      // Foto diunggah sekali; kalau simpan gagal, path yang sama dipakai lagi
-      let path = uploaded
-      if (!path && photo) {
-        try {
-          path = await uploadFieldPhoto(photo.file, userId, "penarikan")
-          setUploaded(path)
-        } catch (err) {
-          setErrors({ form: err instanceof Error ? err.message : "Foto gagal diunggah." })
-          return
-        }
-      }
       const pos = await currentPosition()
-      const r = await confirmPickup({ id: task.id, sn, photo_path: path ?? "", lat: pos?.lat, lng: pos?.lng })
+      const r = await confirmPickup({ id: task.id, sn, lat: pos?.lat, lng: pos?.lng })
       if (r.ok) {
         toast.success(r.message)
         onOpenChange(false)
         return
       }
-      setErrors({ sn: r.fieldErrors?.sn?.[0], photo_path: r.fieldErrors?.photo_path?.[0], form: r.message })
+      setErrors({ sn: r.fieldErrors?.sn?.[0], form: r.message })
     })
   }
 
@@ -136,46 +118,34 @@ function ConfirmDialog({
             {task.customerName} · SN <span className="font-mono">{task.sn}</span>
           </DialogDescription>
         </DialogHeader>
-        <form id={fid} noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+        <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
             <SnScanner
               label="Scan SN modem yang ditarik"
               placeholder={`Contoh: ${task.sn}`}
               submitLabel="Pakai"
               onSubmit={onScan}
+              onValueChange={setTyped}
               disabled={pending}
               error={errors.sn}
               autoFocus={false}
             />
-            {sn && !errors.sn ? (
+            {scanned && !errors.sn ? (
               <p className="text-[13px] text-success-foreground">
-                SN <span className="font-mono">{sn}</span> cocok.
+                SN <span className="font-mono">{scanned}</span> cocok.
               </p>
             ) : null}
           </div>
-          <PhotoInput
-            id={`${fid}-photo`}
-            label="Foto modem yang ditarik"
-            hint="Wajib. Pastikan label SN terlihat."
-            value={photo}
-            onChange={(v) => {
-              setPhoto(v)
-              setUploaded(null)
-              setErrors((e) => ({ ...e, photo_path: undefined }))
-            }}
-            error={errors.photo_path}
-            disabled={pending}
-          />
           <p className="text-[13px] text-muted-foreground">
             Lokasi GPS ikut dicatat kalau izin lokasi diberikan. Modem lalu tercatat dibawa Anda sampai dicek di gudang.
           </p>
           <FormMessage message={errors.form} />
-        </form>
+        </div>
         <DialogFooter>
           <Button variant="outline" disabled={pending} onClick={() => close(false)}>
             Batal
           </Button>
-          <Button type="submit" form={fid} disabled={pending}>
+          <Button disabled={pending} onClick={submit}>
             {pending ? <Loader2 className="animate-spin" /> : null}
             Simpan
           </Button>
@@ -246,7 +216,7 @@ function FailDialog({
 }
 
 // F-52, F-53: satu tugas penarikan untuk petugas
-export function PickupCard({ task, userId }: { task: PickupTask; userId: string }) {
+export function PickupCard({ task }: { task: PickupTask }) {
   const [confirmOpen, setConfirmOpen] = React.useState(false)
   const [failOpen, setFailOpen] = React.useState(false)
 
@@ -306,7 +276,7 @@ export function PickupCard({ task, userId }: { task: PickupTask; userId: string 
       <Button variant="ghost" onClick={() => setFailOpen(true)}>
         <CircleX /> Tidak berhasil ditarik
       </Button>
-      <ConfirmDialog task={task} userId={userId} open={confirmOpen} onOpenChange={setConfirmOpen} />
+      <ConfirmDialog task={task} open={confirmOpen} onOpenChange={setConfirmOpen} />
       <FailDialog task={task} open={failOpen} onOpenChange={setFailOpen} />
     </li>
   )

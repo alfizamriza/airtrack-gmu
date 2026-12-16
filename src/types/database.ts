@@ -1726,7 +1726,7 @@ export type Database = {
         Args: {
           p_lat?: number
           p_lng?: number
-          p_photo_path: string
+          p_photo_path?: string
           p_pickup_id: number
           p_sn: string
         }

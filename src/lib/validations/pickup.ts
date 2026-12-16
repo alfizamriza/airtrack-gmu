@@ -40,7 +40,6 @@ export const reopenPickupSchema = z.object({ id })
 export const confirmPickupSchema = z.object({
   id,
   sn: snField,
-  photo_path: z.string().regex(PHOTO_PATH_PATTERN, "Ambil foto modem yang ditarik."),
   lat: z.number().min(-90).max(90).nullable().optional(),
   lng: z.number().min(-180).max(180).nullable().optional(),
 })

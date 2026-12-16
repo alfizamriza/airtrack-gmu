@@ -29,6 +29,7 @@ export function SnScanner({
   submitLabel = "Simpan",
   inputMode = "text",
   autoFocus = true,
+  onValueChange,
 }: {
   label: string
   hint?: string
@@ -43,6 +44,8 @@ export function SnScanner({
   submitLabel?: string
   inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"]
   autoFocus?: boolean
+  // Isian yang sedang diketik (belum menekan tombol). Dipakai form yang punya tombol simpan sendiri.
+  onValueChange?: (value: string) => void
 }) {
   const reactId = React.useId()
   const regionId = `cam-${reactId.replace(/[^a-zA-Z0-9]/g, "")}`
@@ -172,6 +175,7 @@ export function SnScanner({
     }
     // Kosongkan untuk scan berikutnya (scanner USB langsung mengetik kode baru)
     setValue("")
+    onValueChange?.("")
     onSubmit(code)
   }
 
@@ -227,7 +231,10 @@ export function SnScanner({
             ref={inputRef}
             id={inputId}
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={(e) => {
+              setValue(e.target.value)
+              onValueChange?.(e.target.value)
+            }}
             placeholder={placeholder}
             inputMode={inputMode}
             autoComplete="off"

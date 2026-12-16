@@ -19,7 +19,7 @@ const LIMIT = 200
 
 type Tab = "followup" | "penarikan"
 
-function PickupList({ tasks, userId }: { tasks: PickupTask[]; userId: string }) {
+function PickupList({ tasks }: { tasks: PickupTask[] }) {
   if (tasks.length === 0) {
     return (
       <div className="flex flex-col items-center gap-3 rounded-3xl border border-border bg-card p-8 text-center">
@@ -36,7 +36,7 @@ function PickupList({ tasks, userId }: { tasks: PickupTask[]; userId: string }) 
   return (
     <ul className="flex flex-col gap-3">
       {tasks.map((t) => (
-        <PickupCard key={t.id} task={t} userId={userId} />
+        <PickupCard key={t.id} task={t} />
       ))}
     </ul>
   )
@@ -162,7 +162,7 @@ async function FollowupLoader({
     return (
       <>
         {tabs}
-        <PickupList tasks={pickups} userId={me.id} />
+        <PickupList tasks={pickups} />
       </>
     )
   }

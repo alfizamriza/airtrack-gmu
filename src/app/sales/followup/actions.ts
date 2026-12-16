@@ -96,16 +96,14 @@ function pickupMessage(raw: string): string {
 // F-52: petugas sudah menarik modem (SN discan, foto wajib)
 export async function confirmPickup(input: ConfirmPickupInput): Promise<ActionResult> {
   try {
-    const me = await requireProfile("sales")
+    await requireProfile("sales")
     const parsed = confirmPickupSchema.safeParse(input)
     if (!parsed.success) return fromZodError(parsed.error)
     const v = parsed.data
-    if (!v.photo_path.startsWith(`${me.id}/`)) return { ok: false, message: "Foto tidak valid. Ambil ulang foto." }
     const supabase = await createClient()
     const { error } = await supabase.rpc("confirm_pickup", {
       p_pickup_id: v.id,
       p_sn: v.sn,
-      p_photo_path: v.photo_path,
       p_lat: v.lat ?? undefined,
       p_lng: v.lng ?? undefined,
     })
