@@ -11,18 +11,23 @@ export type PickupStatus = Enums["pickup_status"]
 
 type BadgeVariant = "success" | "warning" | "danger" | "neutral" | "tint"
 
-// v_customer_status.map_status (warna peta dan daftar pelanggan)
-export type MapStatus = "aktif" | "suspended" | "menunggu"
-export const MAP_STATUSES: MapStatus[] = ["aktif", "suspended", "menunggu"]
+// v_customer_status.map_status (warna peta dan daftar pelanggan), dari laporan MyRepublic terbaru:
+// dismantle = Proposed to Dismantle/Disconnected/Terminated, tidak_bayar = tidak ada di laporan bulan terbaru
+export type MapStatus = "aktif" | "suspended" | "tidak_bayar" | "dismantle" | "menunggu"
+export const MAP_STATUSES: MapStatus[] = ["aktif", "suspended", "tidak_bayar", "dismantle", "menunggu"]
 export const MAP_STATUS_LABEL: Record<MapStatus, string> = {
   aktif: "Aktif",
   suspended: "Suspended",
+  tidak_bayar: "Tidak bayar",
+  dismantle: "Dismantle",
   menunggu: "Menunggu cocok",
 }
 export const MAP_STATUS_VARIANT: Record<MapStatus, BadgeVariant> = {
   aktif: "success",
-  suspended: "danger",
-  menunggu: "warning",
+  suspended: "warning",
+  tidak_bayar: "warning",
+  dismantle: "danger",
+  menunggu: "neutral",
 }
 export function isMapStatus(v: unknown): v is MapStatus {
   return typeof v === "string" && (MAP_STATUSES as string[]).includes(v)

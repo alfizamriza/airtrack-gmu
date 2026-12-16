@@ -16,8 +16,10 @@ const DEFAULT_CENTER: [number, number] = [5.5483, 95.3238]
 // Warna titik dari token status (DESIGN.md 2). Kelas ditulis utuh supaya terbaca Tailwind.
 const DOT_CLASS: Record<MapStatus, string> = {
   aktif: "bg-success-foreground",
-  suspended: "bg-danger-foreground",
-  menunggu: "bg-warning-foreground",
+  suspended: "bg-warning-foreground",
+  tidak_bayar: "bg-warning-foreground/55",
+  dismantle: "bg-danger-foreground",
+  menunggu: "bg-muted-foreground",
 }
 
 const iconCache = new Map<string, L.DivIcon>()

@@ -52,6 +52,16 @@ Pemetaan status modem ke badge:
 | retur_pelanggan | Peringatan |
 | rusak | Bahaya |
 
+Pemetaan status pelanggan (`v_customer_status.map_status`, dari laporan MyRepublic terbaru) ke badge dan titik peta:
+
+| `map_status` | Badge | Titik peta |
+| --- | --- | --- |
+| aktif | Sukses | `bg-success-foreground` |
+| suspended | Peringatan | `bg-warning-foreground` |
+| tidak_bayar | Peringatan | `bg-warning-foreground/55` |
+| dismantle | Bahaya | `bg-danger-foreground` |
+| menunggu | Netral | `bg-muted-foreground` |
+
 Kontras teks minimal 4.5:1. Teks putih di atas `#258a84` dan `#1c6b66` sudah aman.
 
 ## 3. Tipografi

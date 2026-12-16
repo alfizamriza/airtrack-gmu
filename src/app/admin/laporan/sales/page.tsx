@@ -159,8 +159,9 @@ async function SalesReport({ searchParams }: { searchParams: Promise<SearchParam
   for (const s of statusRes.data) {
     if (!s.sales_id) continue
     if (s.map_status === "aktif") bump(s.sales_id, "aktif")
-    else if (s.map_status === "suspended") bump(s.sales_id, "suspended")
-    else bump(s.sales_id, "menunggu")
+    else if (s.map_status === "menunggu") bump(s.sales_id, "menunggu")
+    // Suspended, Dismantle, dan Tidak bayar
+    else bump(s.sales_id, "suspended")
   }
 
   type Row = SalesRow & { areaId: number | null; asmId: number | null }
@@ -357,7 +358,7 @@ async function SalesReport({ searchParams }: { searchParams: Promise<SearchParam
                   {(
                     [
                       ["aktif", "Aktif"],
-                      ["suspended", "Suspended"],
+                      ["suspended", "Bermasalah"],
                       ["menunggu", "Menunggu cocok"],
                     ] as const
                   ).map(([key, label]) => (

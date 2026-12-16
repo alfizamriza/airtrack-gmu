@@ -62,6 +62,10 @@ function mergeSummaries(list: ImportSummary[]): ImportSummary {
     legacy: list.reduce((a, s) => a + s.legacy, 0),
     legacyNoSales: list.reduce((a, s) => a + s.legacyNoSales, 0),
     legacyUnknownCpe: list.reduce((a, s) => a + s.legacyUnknownCpe, 0),
+    closed: list.reduce((a, s) => a + s.closed, 0),
+    pickups: list.reduce((a, s) => a + s.pickups, 0),
+    pickupsCancelled: list.reduce((a, s) => a + s.pickupsCancelled, 0),
+    reminders: list.reduce((a, s) => a + s.reminders, 0),
     unmappedCities: [...cities].map(([city, count]) => ({ city, count })).sort((a, b) => b.count - a.count),
   }
 }
@@ -679,6 +683,37 @@ export function ImportPanel() {
                 Tambah pemetaan di Master
               </Link>
             </div>
+          ) : null}
+          {summary.pickups > 0 || summary.pickupsCancelled > 0 || summary.reminders > 0 ? (
+            <div className="flex flex-col gap-1 rounded-2xl bg-tint px-4 py-3 text-sm text-ink">
+              <span className="font-medium">Status layanan dari laporan terbaru</span>
+              {summary.pickups > 0 ? (
+                <span>
+                  {formatNumber(summary.pickups)} modem sewa Dismantle/Disconnected masuk daftar penarikan.{" "}
+                  <Link href="/admin/penarikan" className="font-medium underline">
+                    Buka Penarikan
+                  </Link>
+                </span>
+              ) : null}
+              {summary.pickupsCancelled > 0 ? (
+                <span>
+                  {formatNumber(summary.pickupsCancelled)} penarikan dibatalkan karena pelanggannya Active lagi.
+                </span>
+              ) : null}
+              {summary.reminders > 0 ? (
+                <span>
+                  {formatNumber(summary.reminders)} pengingat bayar dibuat untuk sales (Suspended, tidak bayar, atau
+                  belum PAID).
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          {summary.closed > 0 ? (
+            <p className="flex items-center gap-2 rounded-2xl bg-success px-4 py-3 text-sm text-success-foreground">
+              <CheckCircle2 className="size-4 shrink-0" />
+              {formatNumber(summary.closed)} pengecualian lama tertutup otomatis karena SN sudah ada di stok atau
+              penjualannya sudah diinput.
+            </p>
           ) : null}
           {issueTotal > 0 ? (
             <div className="flex flex-col gap-2 rounded-2xl bg-warning px-4 py-3 text-sm text-warning-foreground">

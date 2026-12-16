@@ -19,7 +19,7 @@ import { FormMessage } from "@/components/form/field"
 import { runDailyChecks } from "../actions"
 
 // Cek harian manual. Belum ada jadwal otomatis (pg_cron) sampai Tahap 4.
-export function DailyCheckButton({ staleDays, pickupDays }: { staleDays: number; pickupDays: number }) {
+export function DailyCheckButton({ staleDays }: { staleDays: number }) {
   const router = useRouter()
   const [open, setOpen] = React.useState(false)
   const [message, setMessage] = React.useState<string>()
@@ -55,10 +55,10 @@ export function DailyCheckButton({ staleDays, pickupDays }: { staleDays: number;
                 pengecualian <strong className="font-medium text-ink">Belum di laporan</strong>.
               </li>
               <li>
-                Modem <strong className="font-medium text-ink">sewa</strong> yang Suspended/Terminated, belum PAID, dan
-                sudah lebih dari {pickupDays} hari sejak periode tagihan terakhir{" "}
+                Modem <strong className="font-medium text-ink">sewa</strong> yang di laporan terbaru berstatus Proposed
+                to Dismantle, Disconnected, atau Terminated{" "}
                 <strong className="font-medium text-ink">masuk daftar perlu ditarik</strong>, dan sales pemiliknya
-                mendapat tugas follow-up tawar perpanjangan.
+                mendapat tugas follow-up tawar perpanjangan. Suspended tidak ditarik, cukup diingatkan.
               </li>
             </ul>
             <p className="mt-2">

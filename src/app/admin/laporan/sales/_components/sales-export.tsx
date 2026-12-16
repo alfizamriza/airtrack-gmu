@@ -27,7 +27,7 @@ const HEAD = [
   "Terjual (input sales)",
   "Belum aktif",
   "Aktif (saat ini)",
-  "Suspended (saat ini)",
+  "Bermasalah: Suspended, Dismantle, Tidak bayar (saat ini)",
   "Menunggu cocok (saat ini)",
 ]
 
@@ -63,7 +63,7 @@ export function SalesExport({
       const XLSX = await import("xlsx")
       const aoa: (string | number)[][] = [
         [`Laporan per sales · ${periodLabel}`],
-        ["Terjual dan Belum aktif mengikuti periode; Aktif, Suspended, Menunggu cocok mengikuti keadaan saat ini."],
+        ["Terjual dan Belum aktif mengikuti periode; Aktif, Bermasalah, Menunggu cocok mengikuti keadaan saat ini."],
         [],
         HEAD,
       ]

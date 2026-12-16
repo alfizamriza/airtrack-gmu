@@ -109,6 +109,12 @@ export type ImportSummary = {
   legacyNoSales: number
   legacyUnknownCpe: number
   unmappedCities: { city: string; count: number }[]
+  // Pengecualian lama (SN asing, belum diinput) yang tertutup otomatis karena sekarang cocok
+  closed: number
+  // Dari status layanan laporan terbaru
+  pickups: number // penarikan baru (Dismantle/Disconnected/Terminated, sewa)
+  pickupsCancelled: number // penarikan dibatalkan karena Active lagi
+  reminders: number // pengingat bayar baru
 }
 
 // Hasil jsonb reconcile_import
@@ -121,6 +127,10 @@ function parseReconcile(raw: unknown) {
     legacy: n(o.legacy),
     legacyNoSales: n(o.legacy_no_sales),
     legacyUnknownCpe: n(o.legacy_unknown_cpe),
+    closed: n(o.closed),
+    pickups: n(o.pickups),
+    pickupsCancelled: n(o.pickups_cancelled),
+    reminders: n(o.reminders),
     unmappedCities: cities.flatMap((c) =>
       c && typeof c === "object" && typeof (c as { city?: unknown }).city === "string"
         ? [{ city: (c as { city: string }).city, count: n((c as { count?: unknown }).count) }]

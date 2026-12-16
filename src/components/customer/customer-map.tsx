@@ -11,8 +11,10 @@ import type { MapPoint, NoGpsGroup } from "@/lib/map-data"
 
 const LEGEND_DOT: Record<MapStatus, string> = {
   aktif: "bg-success-foreground",
-  suspended: "bg-danger-foreground",
-  menunggu: "bg-warning-foreground",
+  suspended: "bg-warning-foreground",
+  tidak_bayar: "bg-warning-foreground/55",
+  dismantle: "bg-danger-foreground",
+  menunggu: "bg-muted-foreground",
 }
 
 const Leaflet = dynamic(() => import("./customer-map-leaflet"), {

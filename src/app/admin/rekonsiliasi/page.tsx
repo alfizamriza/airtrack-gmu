@@ -276,9 +276,9 @@ async function DailyCheckAction() {
   const { data } = await supabase
     .from("app_settings")
     .select("key, value")
-    .in("key", ["unmatched_alert_days", "pickup_after_days"])
+    .in("key", ["unmatched_alert_days"])
   const get = (k: string, d: number) => Number.parseInt(data?.find((s) => s.key === k)?.value ?? "", 10) || d
-  return <DailyCheckButton staleDays={get("unmatched_alert_days", 7)} pickupDays={get("pickup_after_days", 30)} />
+  return <DailyCheckButton staleDays={get("unmatched_alert_days", 7)} />
 }
 
 export default function ReconPage({ searchParams }: PageProps<"/admin/rekonsiliasi">) {
