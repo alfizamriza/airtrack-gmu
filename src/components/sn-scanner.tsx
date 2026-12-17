@@ -12,8 +12,52 @@ export type ScanFlash = { key: number; ok: boolean } | null
 
 type Html5QrcodeInstance = import("html5-qrcode").Html5Qrcode
 
+// BarcodeDetector bawaan browser (Chrome Android). Belum ada di tipe DOM TypeScript.
+type DetectedBarcode = { rawValue: string; boundingBox: DOMRectReadOnly }
+type BarcodeDetectorLike = { detect: (source: HTMLVideoElement) => Promise<DetectedBarcode[]> }
+type BarcodeDetectorCtor = {
+  new (options: { formats: string[] }): BarcodeDetectorLike
+  getSupportedFormats: () => Promise<string[]>
+}
+
+// Jeda antar-deteksi (ms). Deteksi berjalan berurutan, jadi HP lambat tidak menumpuk antrean.
+const DETECT_INTERVAL_MS = 60
+
+async function nativeDetector(): Promise<BarcodeDetectorLike | null> {
+  const Ctor = (globalThis as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector
+  if (!Ctor) return null
+  try {
+    const supported = await Ctor.getSupportedFormats()
+    if (!supported.includes("code_128")) return null
+    const formats = ["code_128", "qr_code"].filter((f) => supported.includes(f))
+    return new Ctor({ formats })
+  } catch {
+    return null
+  }
+}
+
+// Titik tengah barcode (koordinat video asli) harus jatuh di dalam bingkai bidik di layar,
+// supaya barcode IMEI di sebelah label SN tidak ikut terbaca.
+function insideAim(box: DOMRectReadOnly, video: HTMLVideoElement, aim: HTMLElement) {
+  const vw = video.videoWidth
+  const vh = video.videoHeight
+  if (!vw || !vh) return false
+  const r = video.getBoundingClientRect()
+  // Video ditampilkan object-cover
+  const scale = Math.max(r.width / vw, r.height / vh)
+  const offX = (r.width - vw * scale) / 2
+  const offY = (r.height - vh * scale) / 2
+  const cx = r.left + offX + (box.x + box.width / 2) * scale
+  const cy = r.top + offY + (box.y + box.height / 2) * scale
+  const a = aim.getBoundingClientRect()
+  return cx >= a.left && cx <= a.right && cy >= a.top && cy <= a.bottom
+}
+
 // Komponen scan yang dipakai ulang (F-06, F-16):
-// - kamera HP lewat html5-qrcode (Code128 dan QR)
+// - kamera HP: BarcodeDetector bawaan browser membaca video resolusi penuh (Code128 dan QR);
+//   browser tanpa BarcodeDetector memakai html5-qrcode
+//   (html5-qrcode mengecilkan gambar ke ukuran kotak di layar, sehingga barcode SN
+//   yang panjang dan padat sulit terbaca)
 // - input manual
 // - scanner USB: bertingkah seperti keyboard, mengetik kode lalu Enter
 export function SnScanner({
@@ -51,6 +95,7 @@ export function SnScanner({
   const regionId = `cam-${reactId.replace(/[^a-zA-Z0-9]/g, "")}`
   const inputId = `in-${regionId}`
   const inputRef = React.useRef<HTMLInputElement>(null)
+  const aimRef = React.useRef<HTMLDivElement>(null)
   const [value, setValue] = React.useState("")
   const [cameraOn, setCameraOn] = React.useState(false)
   const [cameraState, setCameraState] = React.useState<"idle" | "starting" | "running">("idle")
@@ -79,8 +124,86 @@ export function SnScanner({
   React.useEffect(() => {
     if (!cameraLive) return
     let scanner: Html5QrcodeInstance | null = null
+    let stream: MediaStream | null = null
+    let video: HTMLVideoElement | null = null
     let cancelled = false
     let last = { text: "", at: 0 }
+
+    function handleCode(text: string) {
+      const now = Date.now()
+      // Abaikan kode sama yang terbaca berulang dalam 2,5 detik
+      if (text === last.text && now - last.at < 2500) return
+      if (lockedRef.current) return
+      last = { text, at: now }
+      onSubmitRef.current(text.trim())
+    }
+
+    function showCameraError(err: unknown) {
+      const name = err instanceof Error ? err.name : String(err)
+      setCameraError(
+        /NotAllowed|Permission/i.test(name)
+          ? "Izin kamera ditolak. Izinkan kamera di pengaturan situs browser, lalu coba lagi."
+          : /NotFound|Overconstrained/i.test(name)
+            ? "Kamera tidak ditemukan di perangkat ini. Pakai input manual."
+            : "Kamera gagal dibuka. Tutup aplikasi lain yang memakai kamera, lalu coba lagi."
+      )
+      setCameraState("idle")
+      setCameraOn(false)
+    }
+
+    // Jalur utama: video resolusi tinggi + BarcodeDetector langsung pada frame asli
+    async function startNative(detector: BarcodeDetectorLike) {
+      const region = document.getElementById(regionId)
+      if (!region) return
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
+        })
+      } catch (err) {
+        if (!cancelled) showCameraError(err)
+        return
+      }
+      if (cancelled) {
+        stream.getTracks().forEach((t) => t.stop())
+        return
+      }
+      const track = stream.getVideoTracks()[0]
+      // Fokus otomatis terus-menerus kalau kamera mendukung (tidak semua HP)
+      track
+        ?.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] })
+        .catch(() => {})
+
+      video = document.createElement("video")
+      video.muted = true
+      video.playsInline = true
+      video.setAttribute("playsinline", "")
+      video.srcObject = stream
+      region.appendChild(video)
+      try {
+        await video.play()
+      } catch (err) {
+        if (!cancelled) showCameraError(err)
+        return
+      }
+      if (cancelled) return
+      setCameraState("running")
+
+      while (!cancelled) {
+        const v = video
+        const aim = aimRef.current
+        if (v && aim && v.readyState >= 2) {
+          try {
+            const codes = await detector.detect(v)
+            const hit = codes.find((c) => c.rawValue && insideAim(c.boundingBox, v, aim))
+            if (hit && !cancelled) handleCode(hit.rawValue)
+          } catch {
+            // Frame gagal dibaca: lanjut ke frame berikutnya
+          }
+        }
+        await new Promise((r) => setTimeout(r, DETECT_INTERVAL_MS))
+      }
+    }
 
     async function start() {
       setCameraError(undefined)
@@ -91,6 +214,12 @@ export function SnScanner({
         )
         setCameraState("idle")
         setCameraOn(false)
+        return
+      }
+      const detector = await nativeDetector()
+      if (cancelled) return
+      if (detector) {
+        await startNative(detector)
         return
       }
       const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import("html5-qrcode")
@@ -114,14 +243,7 @@ export function SnScanner({
               height: Math.floor(Math.min(h * 0.45, 180)),
             }),
           },
-          (text) => {
-            const now = Date.now()
-            // Abaikan kode sama yang terbaca berulang dalam 2,5 detik
-            if (text === last.text && now - last.at < 2500) return
-            if (lockedRef.current) return
-            last = { text, at: now }
-            onSubmitRef.current(text.trim())
-          },
+          handleCode,
           () => {
             // Frame tanpa barcode: abaikan
           }
@@ -132,16 +254,7 @@ export function SnScanner({
         }
         setCameraState("running")
       } catch (err) {
-        const name = err instanceof Error ? err.name : String(err)
-        setCameraError(
-          /NotAllowed|Permission/i.test(name)
-            ? "Izin kamera ditolak. Izinkan kamera di pengaturan situs browser, lalu coba lagi."
-            : /NotFound|Overconstrained/i.test(name)
-              ? "Kamera tidak ditemukan di perangkat ini. Pakai input manual."
-              : "Kamera gagal dibuka. Tutup aplikasi lain yang memakai kamera, lalu coba lagi."
-        )
-        setCameraState("idle")
-        setCameraOn(false)
+        showCameraError(err)
       }
     }
 
@@ -150,6 +263,11 @@ export function SnScanner({
     return () => {
       cancelled = true
       setCameraState("idle")
+      stream?.getTracks().forEach((t) => t.stop())
+      if (video) {
+        video.srcObject = null
+        video.remove()
+      }
       if (scanner) {
         const s = scanner
         if (s.isScanning) {
@@ -200,7 +318,7 @@ export function SnScanner({
           <div id={regionId} className="aspect-[4/3] w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover" />
           {/* Bingkai bidik teal */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div className="relative h-[40%] w-[82%] max-w-[420px]">
+            <div ref={aimRef} className="relative h-[40%] w-[82%] max-w-[420px]">
               <span className="absolute top-0 left-0 size-7 rounded-tl-2xl border-t-4 border-l-4 border-primary" />
               <span className="absolute top-0 right-0 size-7 rounded-tr-2xl border-t-4 border-r-4 border-primary" />
               <span className="absolute bottom-0 left-0 size-7 rounded-bl-2xl border-b-4 border-l-4 border-primary" />
