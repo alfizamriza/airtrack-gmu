@@ -201,10 +201,23 @@ export async function checkMoraSn(input: { code: string }): Promise<ActionResult
 
     const device = data.find((d) => d.serial_number === code) ?? data[0]
     if (!device) return { ok: false, message: `SN ${code} belum terdaftar. Periksa lagi kodenya.` }
-    if (device.status !== "retur_pelanggan" && device.status !== "rusak") {
+    // Gudang hanya kalau masuk lewat cek fisik alur lama (modem dari pelanggan)
+    let fromInspect = false
+    if (device.status === "gudang") {
+      const { data: lastMove } = await supabase
+        .from("device_movements")
+        .select("type")
+        .eq("device_id", device.id)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      fromInspect = lastMove?.type === "cek_layak"
+    }
+    if (device.status !== "retur_pelanggan" && device.status !== "rusak" && !fromInspect) {
       return {
         ok: false,
-        message: `SN ${device.serial_number} berstatus ${DEVICE_STATUS_LABEL[device.status]}. Hanya modem Retur pelanggan atau Rusak yang bisa dikembalikan ke Mora.`,
+        message: `SN ${device.serial_number} berstatus ${DEVICE_STATUS_LABEL[device.status]}. Hanya modem dari pelanggan (Perlu ke Mora) atau Rusak yang bisa dikembalikan ke Mora.`,
       }
     }
 
@@ -216,7 +229,11 @@ export async function checkMoraSn(input: { code: string }): Promise<ActionResult
       .maybeSingle()
     return {
       ok: true,
-      data: { sn: device.serial_number, status: DEVICE_STATUS_LABEL[device.status], customer: sale?.customer_name ?? null },
+      data: {
+        sn: device.serial_number,
+        status: fromInspect ? "Gudang (dari pelanggan, cek fisik lama)" : DEVICE_STATUS_LABEL[device.status],
+        customer: sale?.customer_name ?? null,
+      },
     }
   } catch (e) {
     return fromUnknownError(e)

@@ -171,7 +171,7 @@ export function MoraPanel({ userId, history }: { userId: string; history: MoraRe
         >
           <SnScanner
             label="SN modem"
-            hint="Scan barcode SN atau IMEI, atau ketik lalu tekan Enter. Hanya modem Retur pelanggan atau Rusak yang bisa masuk daftar."
+            hint="Scan barcode SN atau IMEI, atau ketik lalu tekan Enter. Hanya modem Perlu ke Mora (dari pelanggan) atau Rusak yang bisa masuk daftar."
             placeholder="Contoh: 323961966677"
             submitLabel="Tambah"
             onSubmit={onScan}
@@ -334,9 +334,8 @@ export function MoraPanel({ userId, history }: { userId: string; history: MoraRe
               <AlertDialogHeader>
                 <AlertDialogTitle>Kembalikan {formatNumber(items.length)} modem ke Mora?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Status modem jadi Dikembalikan ke Mora dan keluar dari stok GMU. Pelanggan yang masih tercatat di
-                  modem ini ditutup, penarikan atau permintaan yang menunggu dibatalkan. Tidak bisa dibatalkan dari
-                  aplikasi.
+                  Status modem jadi Sudah di Mora dan keluar dari stok GMU. Pelanggan yang masih tercatat di modem ini
+                  ditutup, penarikan atau permintaan yang menunggu dibatalkan. Tidak bisa dibatalkan dari aplikasi.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

@@ -8,9 +8,9 @@ export const DEVICE_STATUS_LABEL: Record<DeviceStatus, string> = {
   dibawa: "Dibawa sales",
   terjual: "Terjual",
   aktif: "Aktif",
-  retur_pelanggan: "Retur pelanggan",
+  retur_pelanggan: "Perlu ke Mora",
   rusak: "Rusak",
-  dikembalikan_mora: "Dikembalikan ke Mora",
+  dikembalikan_mora: "Sudah di Mora",
 }
 
 // Pemetaan warna badge status modem (DESIGN.md 2)
@@ -38,10 +38,10 @@ export const MOVEMENT_LABEL: Record<MovementType, string> = {
   batal_jual: "Penjualan dibatalkan",
   aktif: "Aktif di laporan MyRepublic",
   tarik: "Ditarik dari pelanggan",
-  cek_layak: "Cek fisik: layak pakai",
+  cek_layak: "Cek fisik: layak pakai (alur lama)",
   rusak: "Ditandai rusak",
   pindah_pelanggan: "Pelanggan dipindah ke sales lain",
-  kembali_mora: "Dikembalikan ke Mora",
+  kembali_mora: "Dikembalikan ke kantor Mora",
 }
 
 export function isDeviceStatus(v: string | undefined): v is DeviceStatus {

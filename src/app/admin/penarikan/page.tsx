@@ -212,10 +212,10 @@ async function PickupTable({ searchParams }: { searchParams: Promise<SearchParam
         <Button
           size="sm"
           variant="outline"
-          render={<Link href={`/admin/modem/${encodeURIComponent(r.device.serial_number)}`} />}
+          render={<Link href="/admin/distribusi?tab=mora" />}
           nativeButton={false}
         >
-          Cek fisik
+          Kembalikan ke Mora
         </Button>
       ) : null}
     </div>

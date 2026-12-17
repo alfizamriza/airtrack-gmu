@@ -113,7 +113,7 @@ export async function confirmPickup(input: ConfirmPickupInput): Promise<ActionRe
       return { ok: false, message }
     }
     refresh()
-    return { ok: true, message: "Penarikan dicatat. Bawa modem ke gudang untuk cek fisik." }
+    return { ok: true, message: "Penarikan dicatat. Serahkan modem ke admin gudang untuk dikembalikan ke Mora." }
   } catch (e) {
     return fromUnknownError(e)
   }

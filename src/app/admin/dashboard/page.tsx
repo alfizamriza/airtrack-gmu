@@ -43,9 +43,9 @@ type SearchParams = Record<string, string | string[] | undefined>
 const STOCK_CARDS: { status: DeviceStatus; icon: LucideIcon; caption: string }[] = [
   { status: "gudang", icon: Warehouse, caption: "Siap diserahkan ke sales" },
   { status: "dibawa", icon: Truck, caption: "Sedang dipegang sales" },
-  { status: "retur_pelanggan", icon: RotateCcw, caption: "Ditarik, cek fisik atau kembalikan ke Mora" },
+  { status: "retur_pelanggan", icon: RotateCcw, caption: "Ditarik dari pelanggan, belum diantar ke Mora" },
   { status: "rusak", icon: Ban, caption: "Tidak bisa dipakai" },
-  { status: "dikembalikan_mora", icon: Building2, caption: "Sudah diserahkan ke kantor Mora" },
+  { status: "dikembalikan_mora", icon: Building2, caption: "Sudah diserahkan ke kantor Mora Banda Aceh" },
 ]
 // Sudah keluar dari stok GMU: tidak ikut "Total modem"
 const OUT_OF_STOCK: DeviceStatus[] = ["dikembalikan_mora"]

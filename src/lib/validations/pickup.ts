@@ -47,23 +47,9 @@ export const confirmPickupSchema = z.object({
 // Petugas: penarikan gagal
 export const failPickupSchema = z.object({ id, reason: reason("Alasan") })
 
-// Admin: cek fisik modem retur pelanggan
-export const inspectReturnSchema = z
-  .object({
-    sn: snField,
-    is_ok: z.boolean(),
-    note: z.string().trim().max(300, "Catatan maksimal 300 karakter.").optional().default(""),
-  })
-  .superRefine((v, ctx) => {
-    if (!v.is_ok && v.note.length < 5) {
-      ctx.addIssue({ code: "custom", path: ["note"], message: "Tulis kerusakannya minimal 5 karakter." })
-    }
-  })
-
 export type CreatePickupInput = z.input<typeof createPickupSchema>
 export type SchedulePickupInput = z.input<typeof schedulePickupSchema>
 export type CancelPickupInput = z.input<typeof cancelPickupSchema>
 export type ReopenPickupInput = z.input<typeof reopenPickupSchema>
 export type ConfirmPickupInput = z.input<typeof confirmPickupSchema>
 export type FailPickupInput = z.input<typeof failPickupSchema>
-export type InspectReturnInput = z.input<typeof inspectReturnSchema>

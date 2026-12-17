@@ -24,10 +24,10 @@ import { createClient } from "@/lib/supabase/server"
 import { DEVICE_STATUS_LABEL, MOVEMENT_LABEL, type MovementType } from "@/lib/device-status"
 import { formatDate, formatDateTime } from "@/lib/format"
 import { normalizeSn } from "@/lib/imei"
+import { Button } from "@/components/ui/button"
 import { DeviceStatusBadge } from "@/components/device-status-badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PHOTO_BUCKET } from "@/lib/photo"
-import { InspectDialog } from "./_components/inspect-dialog"
 import { MarkDamagedDialog } from "./_components/mark-damaged-dialog"
 import { RecordPickupDialog } from "./_components/record-pickup-dialog"
 import { SALE_SELECT, SaleCard, type BillingRow, type SaleRow } from "./_components/sale-card"
@@ -163,7 +163,9 @@ async function ModemDetail({ params }: { params: Promise<{ sn: string }> }) {
                 />
               ) : null}
               {device.status === "retur_pelanggan" ? (
-                <InspectDialog sn={device.serial_number} holderName={device.holder?.full_name ?? null} />
+                <Button render={<Link href="/admin/distribusi?tab=mora" />} nativeButton={false}>
+                  <Building2 /> Kembalikan ke Mora
+                </Button>
               ) : null}
               {canMarkDamaged ? (
                 <MarkDamagedDialog

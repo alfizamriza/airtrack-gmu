@@ -105,7 +105,7 @@ export function SwapDialog({
         <DialogHeader>
           <DialogTitle>Tukar modem SN {oldSn}</DialogTitle>
           <DialogDescription>
-            Modem lama jadi Retur pelanggan (dicek fisik di gudang). Modem baru terjual ke pelanggan yang sama. Status
+            Modem lama jadi Perlu ke Mora (dikembalikan ke kantor Mora). Modem baru terjual ke pelanggan yang sama. Status
             laporan kembali Menunggu cocok, dan tiket menunggu konfirmasi pelanggan.
           </DialogDescription>
         </DialogHeader>

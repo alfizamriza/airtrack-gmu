@@ -25,7 +25,7 @@ import { recordPickupByAdmin } from "../../actions"
 type Errors = { picked_on?: string; note?: string; photo?: string }
 
 // Admin mencatat modem yang sudah ditarik dari pelanggan tanpa lewat tugas penarikan sales.
-// Modem jadi "Retur pelanggan"; setelah itu Cek fisik seperti biasa.
+// Modem jadi "Perlu ke Mora"; setelah itu dicatat dikembalikan ke Mora di Distribusi.
 export function RecordPickupDialog({
   sn,
   userId,
@@ -106,8 +106,8 @@ export function RecordPickupDialog({
           <DialogTitle>Catat SN {sn} sudah ditarik?</DialogTitle>
           <DialogDescription>
             Untuk modem yang sudah diambil dari pelanggan{customerName ? ` (${customerName})` : ""} tanpa lewat tugas
-            penarikan sales. Status jadi Retur pelanggan dan follow-up pelanggan ini ditutup. Setelah itu lakukan Cek
-            fisik: layak kembali ke gudang, tidak layak jadi rusak.
+            penarikan sales. Status jadi Perlu ke Mora dan follow-up pelanggan ini ditutup. Setelah modem diantar, catat
+            di Distribusi, tab Kembali ke Mora.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">
