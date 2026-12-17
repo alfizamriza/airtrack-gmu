@@ -37,7 +37,8 @@ export async function createBatch(input: BatchInput): Promise<ActionResult<{ id:
       .insert({
         po_number: v.po_number,
         received_at: v.received_at,
-        qty_expected: v.qty_expected,
+        // Kolom wajib di database, tapi jumlah diharapkan tidak dipakai lagi di aplikasi
+        qty_expected: 0,
         note: v.note || null,
         created_by: me.id,
       })

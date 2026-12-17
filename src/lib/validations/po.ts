@@ -4,11 +4,6 @@ import { SN_PATTERN, isValidImei, normalizeCode, normalizeSn } from "@/lib/imei"
 export const batchSchema = z.object({
   po_number: z.string().trim().min(1, "Nomor PO wajib diisi.").max(60, "Nomor PO terlalu panjang."),
   received_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pilih tanggal terima."),
-  qty_expected: z.coerce
-    .number({ error: "Isi jumlah modem yang diharapkan." })
-    .int("Jumlah berupa angka bulat.")
-    .min(1, "Jumlah minimal 1.")
-    .max(100000, "Jumlah terlalu besar."),
   note: z.string().trim().max(500, "Catatan terlalu panjang."),
 })
 

@@ -71,18 +71,13 @@ export function CreateBatchDialog() {
           <Field id="b-po" label="Nomor PO" error={err("po_number")}>
             <Input id="b-po" name="po_number" autoComplete="off" autoFocus className="font-mono" aria-invalid={!!err("po_number")} />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="b-date" label="Tanggal terima" error={err("received_at")}>
-              {today ? (
-                <Input id="b-date" name="received_at" type="date" defaultValue={today} aria-invalid={!!err("received_at")} />
-              ) : (
-                <Input id="b-date" name="received_at" type="date" aria-invalid={!!err("received_at")} />
-              )}
-            </Field>
-            <Field id="b-qty" label="Jumlah diharapkan" error={err("qty_expected")}>
-              <Input id="b-qty" name="qty_expected" inputMode="numeric" className="tabular-nums" aria-invalid={!!err("qty_expected")} />
-            </Field>
-          </div>
+          <Field id="b-date" label="Tanggal terima" error={err("received_at")}>
+            {today ? (
+              <Input id="b-date" name="received_at" type="date" defaultValue={today} aria-invalid={!!err("received_at")} />
+            ) : (
+              <Input id="b-date" name="received_at" type="date" aria-invalid={!!err("received_at")} />
+            )}
+          </Field>
           <Field id="b-note" label="Catatan (opsional)" error={err("note")}>
             <Textarea id="b-note" name="note" rows={2} />
           </Field>

@@ -8,11 +8,3 @@ export function BatchStatusBadge({ status }: { status: Enums<"batch_status"> }) 
     <Badge variant="neutral">Selesai</Badge>
   )
 }
-
-// F-09: selisih diharapkan vs discan
-export function DiffBadge({ expected, scanned }: { expected: number; scanned: number }) {
-  const diff = scanned - expected
-  if (diff === 0) return <Badge variant="success">Cocok</Badge>
-  if (diff < 0) return <Badge variant="warning">Kurang {Math.abs(diff)}</Badge>
-  return <Badge variant="danger">Lebih {diff}</Badge>
-}

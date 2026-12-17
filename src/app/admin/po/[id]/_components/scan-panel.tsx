@@ -3,7 +3,6 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { CheckCircle2, Lock, Loader2, Undo2, XCircle } from "lucide-react"
-import { cn } from "cn"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -24,7 +23,6 @@ import { feedbackError, feedbackSuccess } from "@/lib/feedback"
 import { formatNumber } from "@/lib/format"
 import { imeiField, snField } from "@/lib/validations/po"
 import { closeBatch, receiveDevice } from "../../actions"
-import { DiffBadge } from "../../_components/batch-status"
 import { ImportExcel } from "./import-excel"
 
 type SessionItem = {
@@ -36,7 +34,7 @@ type SessionItem = {
   at: string
 }
 
-type Batch = { id: number; poNumber: string; expected: number; isOpen: boolean }
+type Batch = { id: number; poNumber: string; isOpen: boolean }
 
 function timeNow() {
   return new Intl.DateTimeFormat("id-ID", {
@@ -48,40 +46,13 @@ function timeNow() {
   }).format(new Date())
 }
 
-function Progress({ scanned, expected }: { scanned: number; expected: number }) {
-  const pct = expected > 0 ? Math.min(100, Math.round((scanned / expected) * 100)) : 0
+function Progress({ scanned }: { scanned: number }) {
   return (
-    <section aria-label="Progres batch" className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-5 md:p-6">
-      <div className="flex items-start justify-between gap-3">
-        <span className="text-[13px] font-medium text-muted-foreground">Sudah discan</span>
-        <DiffBadge expected={expected} scanned={scanned} />
-      </div>
+    <section aria-label="Jumlah discan" className="flex flex-col gap-2 rounded-3xl border border-border bg-card p-5 md:p-6">
+      <span className="text-[13px] font-medium text-muted-foreground">Sudah discan</span>
       <p className="text-4xl font-semibold tracking-tight text-ink tabular-nums md:text-[44px]">
         {formatNumber(scanned)}
-        <span className="text-2xl text-muted-foreground"> / {formatNumber(expected)}</span>
-      </p>
-      <div
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={expected}
-        aria-valuenow={scanned}
-        aria-label="Progres scan"
-        className="h-2.5 overflow-hidden rounded-full bg-tint"
-      >
-        <div
-          className={cn(
-            "h-full rounded-full transition-[width]",
-            scanned > expected ? "bg-danger-foreground" : "bg-primary"
-          )}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <p className="text-[13px] text-muted-foreground">
-        {scanned === expected
-          ? "Jumlah sudah cocok dengan PO."
-          : scanned < expected
-            ? `Kurang ${formatNumber(expected - scanned)} modem.`
-            : `Lebih ${formatNumber(scanned - expected)} modem dari jumlah PO. Periksa lagi fisiknya.`}
+        <span className="text-2xl text-muted-foreground"> modem</span>
       </p>
     </section>
   )
@@ -91,7 +62,6 @@ function CloseBatchButton({ batch, scanned }: { batch: Batch; scanned: number })
   const router = useRouter()
   const [pending, startTransition] = React.useTransition()
   const [open, setOpen] = React.useState(false)
-  const mismatch = scanned !== batch.expected
 
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
@@ -105,18 +75,12 @@ function CloseBatchButton({ batch, scanned }: { batch: Batch; scanned: number })
             Setelah ditutup, modem tidak bisa ditambahkan lagi ke batch ini.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {mismatch ? (
-          <p className="rounded-xl bg-warning px-3.5 py-2.5 text-sm text-warning-foreground">
-            Jumlah belum cocok: {formatNumber(scanned)} discan dari {formatNumber(batch.expected)} yang
-            diharapkan ({scanned < batch.expected ? "kurang" : "lebih"}{" "}
-            {formatNumber(Math.abs(batch.expected - scanned))}). Tutup hanya kalau selisih ini sudah
-            dicek.
-          </p>
-        ) : null}
+        <p className="rounded-xl bg-muted px-3.5 py-2.5 text-sm text-muted-foreground">
+          {formatNumber(scanned)} modem sudah discan di batch ini.
+        </p>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>
           <Button
-            variant={mismatch ? "destructive" : "default"}
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
@@ -132,7 +96,7 @@ function CloseBatchButton({ batch, scanned }: { batch: Batch; scanned: number })
             }
           >
             {pending ? <Loader2 className="animate-spin" /> : null}
-            {mismatch ? "Tetap tutup" : "Tutup batch"}
+            Tutup batch
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -348,7 +312,7 @@ export function ScanPanel({
       </div>
 
       <aside className="flex flex-col gap-4 md:gap-6 lg:sticky lg:top-24">
-        <Progress scanned={scanned} expected={batch.expected} />
+        <Progress scanned={scanned} />
         {batch.isOpen ? (
           <>
             <ImportExcel

@@ -17,13 +17,13 @@ import {
 } from "@/components/ui/table"
 import { SortHead } from "@/components/table/sort-head"
 import { compareValues, parseSort, setSortParams, type SortState } from "@/lib/sort"
-import { BatchStatusBadge, DiffBadge } from "./_components/batch-status"
+import { BatchStatusBadge } from "./_components/batch-status"
 import { CreateBatchDialog } from "./_components/create-batch-dialog"
 
 export const metadata: Metadata = { title: "Stok Masuk" }
 
 type SearchParams = Record<string, string | string[] | undefined>
-const SORT_KEYS = ["po", "terima", "diharapkan", "discan", "selisih", "status"] as const
+const SORT_KEYS = ["po", "terima", "discan", "status"] as const
 type SortKey = (typeof SORT_KEYS)[number]
 // Bawaan: status (terbuka dulu), lalu tanggal terima terbaru
 const DEFAULT_SORT: SortState<SortKey> = { key: "status", dir: "asc" }
@@ -41,7 +41,7 @@ async function BatchList({ searchParams }: { searchParams: Promise<SearchParams>
   const supabase = await createClient()
   const { data, error } = await supabase
     .from("stock_batches")
-    .select("id, po_number, received_at, qty_expected, status, devices(count)")
+    .select("id, po_number, received_at, status, devices(count)")
     .order("status", { ascending: true })
     .order("received_at", { ascending: false })
     .order("id", { ascending: false })
@@ -58,9 +58,7 @@ async function BatchList({ searchParams }: { searchParams: Promise<SearchParams>
   const value: Record<SortKey, (b: Row) => unknown> = {
     po: (b) => b.po_number,
     terima: (b) => b.received_at,
-    diharapkan: (b) => b.qty_expected,
     discan: (b) => b.scanned,
-    selisih: (b) => b.scanned - b.qty_expected,
     status: (b) => b.status,
   }
   // Urutan asli dari database (status, tanggal terima terbaru) jadi pemecah seri
@@ -85,9 +83,7 @@ async function BatchList({ searchParams }: { searchParams: Promise<SearchParams>
             <TableRow className="hover:bg-transparent">
               <SortHead label="Nomor PO" sortKey="po" sort={sort} href={sortHref} />
               <SortHead label="Tanggal terima" sortKey="terima" sort={sort} href={sortHref} firstDir="desc" />
-              <SortHead label="Diharapkan" sortKey="diharapkan" sort={sort} href={sortHref} {...num} />
               <SortHead label="Sudah discan" sortKey="discan" sort={sort} href={sortHref} {...num} />
-              <SortHead label="Selisih" sortKey="selisih" sort={sort} href={sortHref} />
               <SortHead label="Status" sortKey="status" sort={sort} href={sortHref} />
               <TableHead className="w-px">
                 <span className="sr-only">Buka</span>
@@ -106,11 +102,7 @@ async function BatchList({ searchParams }: { searchParams: Promise<SearchParams>
                   </Link>
                 </TableCell>
                 <TableCell className="tabular-nums">{formatDate(b.received_at)}</TableCell>
-                <TableCell className="text-right tabular-nums">{formatNumber(b.qty_expected)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatNumber(b.scanned)}</TableCell>
-                <TableCell>
-                  <DiffBadge expected={b.qty_expected} scanned={b.scanned} />
-                </TableCell>
                 <TableCell>
                   <BatchStatusBadge status={b.status} />
                 </TableCell>
@@ -133,11 +125,10 @@ async function BatchList({ searchParams }: { searchParams: Promise<SearchParams>
               <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                 <span className="font-mono font-medium text-ink">{b.po_number}</span>
                 <span className="text-[13px] text-muted-foreground tabular-nums">
-                  {formatDate(b.received_at)} · {formatNumber(b.scanned)}/{formatNumber(b.qty_expected)} discan
+                  {formatDate(b.received_at)} · {formatNumber(b.scanned)} discan
                 </span>
                 <span className="flex flex-wrap gap-1">
                   <BatchStatusBadge status={b.status} />
-                  <DiffBadge expected={b.qty_expected} scanned={b.scanned} />
                 </span>
               </div>
               <ChevronRight className="size-5 shrink-0 text-muted-foreground" />

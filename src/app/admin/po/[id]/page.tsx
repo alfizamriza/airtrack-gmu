@@ -20,11 +20,7 @@ async function BatchScan({ params }: { params: PageProps<"/admin/po/[id]">["para
 
   const supabase = await createClient()
   const [batchRes, countRes, materialsRes] = await Promise.all([
-    supabase
-      .from("stock_batches")
-      .select("id, po_number, received_at, qty_expected, status, note")
-      .eq("id", id)
-      .maybeSingle(),
+    supabase.from("stock_batches").select("id, po_number, received_at, status, note").eq("id", id).maybeSingle(),
     supabase.from("devices").select("id", { count: "exact", head: true }).eq("batch_id", id),
     supabase.from("materials").select("id, material_code, name").order("name"),
   ])
@@ -66,7 +62,6 @@ async function BatchScan({ params }: { params: PageProps<"/admin/po/[id]">["para
         batch={{
           id: batch.id,
           poNumber: batch.po_number,
-          expected: batch.qty_expected,
           isOpen: batch.status === "terbuka",
         }}
         initialScanned={countRes.count ?? 0}
