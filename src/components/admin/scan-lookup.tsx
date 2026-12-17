@@ -65,6 +65,7 @@ export function ScanLookup({ hero = false }: { hero?: boolean }) {
         </DialogHeader>
         <SnScanner
           label="SN atau IMEI"
+          expect="any"
           placeholder="Contoh: 323961966677"
           submitLabel="Buka"
           onSubmit={onCode}

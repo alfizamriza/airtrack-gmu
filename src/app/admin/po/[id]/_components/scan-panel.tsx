@@ -260,6 +260,7 @@ export function ScanPanel({
 
           <SnScanner
             label={step === "sn" ? "SN modem" : "IMEI (opsional)"}
+            expect={step === "sn" ? "sn" : "imei"}
             hint={
               step === "sn"
                 ? "Scan barcode SN, atau ketik lalu tekan Enter. Scanner USB langsung bisa dipakai."

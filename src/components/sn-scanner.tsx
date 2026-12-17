@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Camera, CameraOff, CornerDownLeft, Loader2 } from "lucide-react"
+import { Camera, CameraOff, CornerDownLeft, Flashlight, FlashlightOff, Loader2 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,54 +10,110 @@ import { unlockAudio } from "@/lib/feedback"
 
 export type ScanFlash = { key: number; ok: boolean } | null
 
-type Html5QrcodeInstance = import("html5-qrcode").Html5Qrcode
-
 // BarcodeDetector bawaan browser (Chrome Android). Belum ada di tipe DOM TypeScript.
 type DetectedBarcode = { rawValue: string; boundingBox: DOMRectReadOnly }
-type BarcodeDetectorLike = { detect: (source: HTMLVideoElement) => Promise<DetectedBarcode[]> }
+type BarcodeDetectorLike = { detect: (source: HTMLCanvasElement) => Promise<DetectedBarcode[]> }
 type BarcodeDetectorCtor = {
   new (options: { formats: string[] }): BarcodeDetectorLike
   getSupportedFormats: () => Promise<string[]>
 }
 
-// Jeda antar-deteksi (ms). Deteksi berjalan berurutan, jadi HP lambat tidak menumpuk antrean.
-const DETECT_INTERVAL_MS = 60
+// Satu pembaca: menerima potongan gambar, mengembalikan semua teks barcode yang terbaca
+// (urut dari yang paling dekat ke tengah bingkai)
+type Decode = (canvas: HTMLCanvasElement) => Promise<string[]>
 
-async function nativeDetector(): Promise<BarcodeDetectorLike | null> {
+// Jenis kode yang diterima dari kamera. Input manual dan scanner USB tidak disaring.
+export type ScanExpect = "sn" | "imei" | "any"
+
+const IMEI_SHAPE = /^\d{15}$/
+
+// Label dus memuat barcode IMEI dan SN berdekatan: kode yang jelas salah jenis diabaikan.
+// SN tidak disaring "harus ada huruf" karena ada SN modem yang seluruhnya angka (12 digit).
+function rejectReason(code: string, expect: ScanExpect): string | null {
+  if (expect === "sn" && IMEI_SHAPE.test(code)) return "Terbaca IMEI, geser ke barcode S/N"
+  if (expect === "imei" && !IMEI_SHAPE.test(code)) return "Terbaca SN, geser ke barcode IMEI"
+  return null
+}
+
+type TrackCaps = MediaTrackCapabilities & { torch?: boolean; zoom?: { min: number; max: number } }
+const ZOOM_STEPS = [1, 1.5, 2]
+
+// Jeda antar-percobaan baca (ms). Pembacaan berurutan, jadi HP lambat tidak menumpuk antrean.
+const DETECT_INTERVAL_MS = 40
+// Lebar maksimal potongan gambar yang dibaca (px). Potongan berbentuk pita pipih, jadi tetap ringan.
+const MAX_CROP_WIDTH = 1920
+
+async function nativeDecoder(): Promise<Decode | null> {
   const Ctor = (globalThis as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector
   if (!Ctor) return null
   try {
     const supported = await Ctor.getSupportedFormats()
     if (!supported.includes("code_128")) return null
-    const formats = ["code_128", "qr_code"].filter((f) => supported.includes(f))
-    return new Ctor({ formats })
+    const detector = new Ctor({ formats: ["code_128", "qr_code"].filter((f) => supported.includes(f)) })
+    return async (canvas) => {
+      const codes = await detector.detect(canvas)
+      if (codes.length === 0) return []
+      const cx = canvas.width / 2
+      const cy = canvas.height / 2
+      const dist = (b: DetectedBarcode) =>
+        Math.hypot(b.boundingBox.x + b.boundingBox.width / 2 - cx, b.boundingBox.y + b.boundingBox.height / 2 - cy)
+      return [...codes].sort((a, b) => dist(a) - dist(b)).flatMap((c) => (c.rawValue ? [c.rawValue] : []))
+    }
   } catch {
     return null
   }
 }
 
-// Titik tengah barcode (koordinat video asli) harus jatuh di dalam bingkai bidik di layar,
-// supaya barcode IMEI di sebelah label SN tidak ikut terbaca.
-function insideAim(box: DOMRectReadOnly, video: HTMLVideoElement, aim: HTMLElement) {
+async function zxingDecoder(): Promise<Decode> {
+  const [{ Html5QrcodeSupportedFormats }, { ZXingHtml5QrcodeDecoder }] = await Promise.all([
+    import("html5-qrcode"),
+    import("html5-qrcode/esm/zxing-html5-qrcode-decoder"),
+  ])
+  const quiet = { log() {}, warn() {}, logError() {}, logErrors() {} }
+  const decoder = new ZXingHtml5QrcodeDecoder(
+    [Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.QR_CODE],
+    false,
+    quiet
+  )
+  return async (canvas) => {
+    try {
+      const text = (await decoder.decodeAsync(canvas)).text
+      return text ? [text] : []
+    } catch {
+      // ZXing melempar error kalau frame tidak berisi barcode
+      return []
+    }
+  }
+}
+
+// Area video asli (piksel kamera) yang tampil di dalam bingkai bidik pipih, ditambah sedikit
+// kelonggaran. Barcode di baris atas/bawah tidak ikut terbaca.
+function aimCrop(video: HTMLVideoElement, aim: HTMLElement) {
   const vw = video.videoWidth
   const vh = video.videoHeight
-  if (!vw || !vh) return false
+  if (!vw || !vh) return null
   const r = video.getBoundingClientRect()
+  if (!r.width || !r.height) return null
   // Video ditampilkan object-cover
   const scale = Math.max(r.width / vw, r.height / vh)
   const offX = (r.width - vw * scale) / 2
   const offY = (r.height - vh * scale) / 2
-  const cx = r.left + offX + (box.x + box.width / 2) * scale
-  const cy = r.top + offY + (box.y + box.height / 2) * scale
   const a = aim.getBoundingClientRect()
-  return cx >= a.left && cx <= a.right && cy >= a.top && cy <= a.bottom
+  const pad = a.height * 0.2
+  const padX = a.width * 0.08
+  const sx = Math.max(0, (a.left - padX - r.left - offX) / scale)
+  const sw = Math.min(vw - sx, (a.width + padX * 2) / scale)
+  const sy = Math.max(0, (a.top - pad - r.top - offY) / scale)
+  const sh = Math.min(vh - sy, (a.height + pad * 2) / scale)
+  if (sw < 10 || sh < 10) return null
+  return { sx, sy, sw, sh }
 }
 
 // Komponen scan yang dipakai ulang (F-06, F-16):
-// - kamera HP: BarcodeDetector bawaan browser membaca video resolusi penuh (Code128 dan QR);
-//   browser tanpa BarcodeDetector memakai html5-qrcode
-//   (html5-qrcode mengecilkan gambar ke ukuran kotak di layar, sehingga barcode SN
-//   yang panjang dan padat sulit terbaca)
+// - kamera HP: potongan area bingkai dibaca di resolusi asli kamera, bergantian oleh
+//   BarcodeDetector bawaan browser (kalau ada) dan ZXing (Code128 dan QR).
+//   Jangan pakai pemindai bawaan html5-qrcode: ia mengecilkan gambar ke ukuran kotak di layar,
+//   sehingga barcode SN alfanumerik yang panjang dan padat sulit terbaca.
 // - input manual
 // - scanner USB: bertingkah seperti keyboard, mengetik kode lalu Enter
 export function SnScanner({
@@ -74,6 +130,7 @@ export function SnScanner({
   inputMode = "text",
   autoFocus = true,
   onValueChange,
+  expect = "sn",
 }: {
   label: string
   hint?: string
@@ -90,6 +147,8 @@ export function SnScanner({
   autoFocus?: boolean
   // Isian yang sedang diketik (belum menekan tombol). Dipakai form yang punya tombol simpan sendiri.
   onValueChange?: (value: string) => void
+  // Jenis kode yang diterima dari kamera (bawaan: SN, barcode IMEI diabaikan)
+  expect?: ScanExpect
 }) {
   const reactId = React.useId()
   const regionId = `cam-${reactId.replace(/[^a-zA-Z0-9]/g, "")}`
@@ -103,13 +162,23 @@ export function SnScanner({
   // memberi disabled, supaya barcode tidak masuk ke panel yang salah.
   const cameraLive = cameraOn && !disabled
   const [cameraError, setCameraError] = React.useState<string>()
+  // Pesan singkat di atas video (contoh: barcode IMEI terbaca saat menunggu SN)
+  const [cameraHint, setCameraHint] = React.useState<string>()
+  // Senter dan zoom, hanya tampil kalau kamera mendukung
+  const trackRef = React.useRef<MediaStreamTrack | null>(null)
+  const [torchSupported, setTorchSupported] = React.useState(false)
+  const [torchOn, setTorchOn] = React.useState(false)
+  const [zoomSteps, setZoomSteps] = React.useState<number[]>([])
+  const [zoom, setZoom] = React.useState(1)
 
   // Callback terbaru tanpa me-restart kamera
   const onSubmitRef = React.useRef(onSubmit)
   const lockedRef = React.useRef(disabled || busy)
+  const expectRef = React.useRef(expect)
   React.useEffect(() => {
     onSubmitRef.current = onSubmit
     lockedRef.current = disabled || busy
+    expectRef.current = expect
   })
 
   // Setelah label berganti (SN -> IMEI) atau selesai memproses, fokus lagi ke input
@@ -123,11 +192,17 @@ export function SnScanner({
 
   React.useEffect(() => {
     if (!cameraLive) return
-    let scanner: Html5QrcodeInstance | null = null
     let stream: MediaStream | null = null
     let video: HTMLVideoElement | null = null
     let cancelled = false
     let last = { text: "", at: 0 }
+    let hintTimer: ReturnType<typeof setTimeout> | undefined
+
+    function showHint(text: string) {
+      setCameraHint(text)
+      clearTimeout(hintTimer)
+      hintTimer = setTimeout(() => setCameraHint(undefined), 2000)
+    }
 
     function handleCode(text: string) {
       const now = Date.now()
@@ -151,13 +226,24 @@ export function SnScanner({
       setCameraOn(false)
     }
 
-    // Jalur utama: video resolusi tinggi + BarcodeDetector langsung pada frame asli
-    async function startNative(detector: BarcodeDetectorLike) {
+    async function start() {
+      setCameraError(undefined)
+      setCameraState("starting")
       const region = document.getElementById(regionId)
-      if (!region) return
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !region) {
+        setCameraError(
+          "Kamera butuh koneksi HTTPS. Buka aplikasi lewat alamat https://, atau pakai input manual."
+        )
+        setCameraState("idle")
+        setCameraOn(false)
+        return
+      }
+
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
+          // Bawaan browser (640x480) terlalu kasar untuk barcode SN. Pakai "ideal", bukan "min":
+          // HP yang tidak sanggup 1920x1080 tetap dapat resolusi tertinggi yang ada, tanpa error.
           video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
         })
       } catch (err) {
@@ -168,11 +254,6 @@ export function SnScanner({
         stream.getTracks().forEach((t) => t.stop())
         return
       }
-      const track = stream.getVideoTracks()[0]
-      // Fokus otomatis terus-menerus kalau kamera mendukung (tidak semua HP)
-      track
-        ?.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] })
-        .catch(() => {})
 
       video = document.createElement("video")
       video.muted = true
@@ -189,14 +270,55 @@ export function SnScanner({
       if (cancelled) return
       setCameraState("running")
 
+      const track = stream.getVideoTracks()[0]
+      if (track) {
+        trackRef.current = track
+        const caps = (track.getCapabilities?.() ?? {}) as TrackCaps
+        setTorchSupported(!!caps.torch)
+        const z = caps.zoom
+        const steps = z ? ZOOM_STEPS.filter((s) => s >= z.min && s <= z.max) : []
+        setZoomSteps(steps.length > 1 ? steps : [])
+      }
+
+      const decoders: Decode[] = []
+      const native = await nativeDecoder()
+      if (native) decoders.push(native)
+      try {
+        decoders.push(await zxingDecoder())
+      } catch {
+        // ZXing gagal dimuat: tetap pakai BarcodeDetector saja
+      }
+      if (cancelled) return
+      if (decoders.length === 0) {
+        setCameraError("Pembaca barcode gagal dimuat. Muat ulang halaman, atau pakai input manual.")
+        return
+      }
+
+      const canvas = document.createElement("canvas")
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })
+      if (!ctx) return
+      let turn = 0
+
       while (!cancelled) {
         const v = video
         const aim = aimRef.current
-        if (v && aim && v.readyState >= 2) {
+        const crop = v && aim && v.readyState >= 2 ? aimCrop(v, aim) : null
+        if (v && crop) {
+          const k = Math.min(1, MAX_CROP_WIDTH / crop.sw)
+          const w = Math.round(crop.sw * k)
+          const h = Math.round(crop.sh * k)
+          if (canvas.width !== w) canvas.width = w
+          if (canvas.height !== h) canvas.height = h
+          ctx.drawImage(v, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, w, h)
+          // Bergantian antar-pembaca: tiap pembaca kuat di kondisi yang berbeda
+          const decode = decoders[turn % decoders.length]
+          turn++
           try {
-            const codes = await detector.detect(v)
-            const hit = codes.find((c) => c.rawValue && insideAim(c.boundingBox, v, aim))
-            if (hit && !cancelled) handleCode(hit.rawValue)
+            const codes = (await decode(canvas)).map((c) => c.trim()).filter(Boolean)
+            const good = codes.find((c) => !rejectReason(c, expectRef.current))
+            if (cancelled) break
+            if (good) handleCode(good)
+            else if (codes[0]) showHint(rejectReason(codes[0], expectRef.current) ?? "")
           } catch {
             // Frame gagal dibaca: lanjut ke frame berikutnya
           }
@@ -205,85 +327,48 @@ export function SnScanner({
       }
     }
 
-    async function start() {
-      setCameraError(undefined)
-      setCameraState("starting")
-      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-        setCameraError(
-          "Kamera butuh koneksi HTTPS. Buka aplikasi lewat alamat https://, atau pakai input manual."
-        )
-        setCameraState("idle")
-        setCameraOn(false)
-        return
-      }
-      const detector = await nativeDetector()
-      if (cancelled) return
-      if (detector) {
-        await startNative(detector)
-        return
-      }
-      const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import("html5-qrcode")
-      if (cancelled) return
-      scanner = new Html5Qrcode(regionId, {
-        verbose: false,
-        formatsToSupport: [
-          Html5QrcodeSupportedFormats.CODE_128,
-          Html5QrcodeSupportedFormats.QR_CODE,
-        ],
-        // BarcodeDetector bawaan Chrome Android lebih cepat dan akurat untuk barcode 1D
-        useBarCodeDetectorIfSupported: true,
-      })
-      try {
-        await scanner.start(
-          { facingMode: "environment" },
-          {
-            fps: 12,
-            qrbox: (w, h) => ({
-              width: Math.floor(Math.min(w * 0.85, 420)),
-              height: Math.floor(Math.min(h * 0.45, 180)),
-            }),
-          },
-          handleCode,
-          () => {
-            // Frame tanpa barcode: abaikan
-          }
-        )
-        if (cancelled) {
-          await scanner.stop().catch(() => {})
-          return
-        }
-        setCameraState("running")
-      } catch (err) {
-        showCameraError(err)
-      }
-    }
-
     void start()
 
     return () => {
       cancelled = true
+      clearTimeout(hintTimer)
       setCameraState("idle")
+      setCameraHint(undefined)
+      trackRef.current = null
+      setTorchSupported(false)
+      setTorchOn(false)
+      setZoomSteps([])
+      setZoom(1)
       stream?.getTracks().forEach((t) => t.stop())
       if (video) {
         video.srcObject = null
         video.remove()
       }
-      if (scanner) {
-        const s = scanner
-        if (s.isScanning) {
-          s.stop()
-            .then(() => s.clear())
-            .catch(() => {})
-        } else {
-          try {
-            s.clear()
-          } catch {
-            // sudah bersih
-          }
-        }
-      }
     }
   }, [cameraLive, regionId])
+
+  async function toggleTorch() {
+    const track = trackRef.current
+    if (!track) return
+    const next = !torchOn
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] })
+      setTorchOn(next)
+    } catch {
+      setTorchSupported(false)
+    }
+  }
+
+  async function applyZoom(value: number) {
+    const track = trackRef.current
+    if (!track) return
+    try {
+      await track.applyConstraints({ advanced: [{ zoom: value } as MediaTrackConstraintSet] })
+      setZoom(value)
+    } catch {
+      setZoomSteps([])
+    }
+  }
 
   function submitManual() {
     const code = value.trim()
@@ -316,15 +401,64 @@ export function SnScanner({
       {cameraLive ? (
         <div className="relative overflow-hidden rounded-3xl bg-ink">
           <div id={regionId} className="aspect-[4/3] w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover" />
-          {/* Bingkai bidik teal */}
+          {/* Bingkai bidik teal, pipih: satu baris barcode. Area di luar bingkai digelapkan. */}
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div ref={aimRef} className="relative h-[40%] w-[82%] max-w-[420px]">
-              <span className="absolute top-0 left-0 size-7 rounded-tl-2xl border-t-4 border-l-4 border-primary" />
-              <span className="absolute top-0 right-0 size-7 rounded-tr-2xl border-t-4 border-r-4 border-primary" />
-              <span className="absolute bottom-0 left-0 size-7 rounded-bl-2xl border-b-4 border-l-4 border-primary" />
-              <span className="absolute right-0 bottom-0 size-7 rounded-br-2xl border-r-4 border-b-4 border-primary" />
+            <div
+              ref={aimRef}
+              className="relative h-16 w-[86%] max-w-[420px] rounded-xl outline-[100vmax] outline-ink/55 outline-solid"
+            >
+              <span className="absolute top-0 left-0 size-5 rounded-tl-xl border-t-4 border-l-4 border-primary" />
+              <span className="absolute top-0 right-0 size-5 rounded-tr-xl border-t-4 border-r-4 border-primary" />
+              <span className="absolute bottom-0 left-0 size-5 rounded-bl-xl border-b-4 border-l-4 border-primary" />
+              <span className="absolute right-0 bottom-0 size-5 rounded-br-xl border-r-4 border-b-4 border-primary" />
             </div>
           </div>
+          {cameraHint ? (
+            <p
+              role="status"
+              className="absolute inset-x-3 top-3 mx-auto w-fit rounded-full bg-warning px-3 py-1.5 text-[13px] font-medium text-warning-foreground"
+            >
+              {cameraHint}
+            </p>
+          ) : null}
+          {cameraState === "running" && (torchSupported || zoomSteps.length > 0) ? (
+            <div className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-2">
+              {torchSupported ? (
+                <button
+                  type="button"
+                  onClick={() => void toggleTorch()}
+                  aria-pressed={torchOn}
+                  aria-label={torchOn ? "Matikan senter" : "Nyalakan senter"}
+                  className={cn(
+                    "flex size-10 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
+                    torchOn ? "bg-primary text-primary-foreground" : "bg-ink/60 text-primary-foreground"
+                  )}
+                >
+                  {torchOn ? <Flashlight className="size-5" /> : <FlashlightOff className="size-5" />}
+                </button>
+              ) : (
+                <span />
+              )}
+              {zoomSteps.length > 0 ? (
+                <div role="group" aria-label="Zoom kamera" className="flex gap-1 rounded-full bg-ink/60 p-1">
+                  {zoomSteps.map((z) => (
+                    <button
+                      key={z}
+                      type="button"
+                      onClick={() => void applyZoom(z)}
+                      aria-pressed={zoom === z}
+                      className={cn(
+                        "h-8 min-w-11 rounded-full px-2 text-[13px] font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
+                        zoom === z ? "bg-primary text-primary-foreground" : "text-primary-foreground"
+                      )}
+                    >
+                      {String(z).replace(".", ",")}x
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {cameraState === "starting" ? (
             <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-primary-foreground">
               <Loader2 className="size-5 animate-spin" /> Membuka kamera…
